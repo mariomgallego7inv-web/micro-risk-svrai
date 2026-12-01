@@ -1,0 +1,7 @@
+*.jl.cov
+*.jl.*.mem
+*.tmp
+results/*.csv
+results/*.png
+.DS_Store
+Thumbs.db
