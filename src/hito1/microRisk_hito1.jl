@@ -14,14 +14,14 @@ const ADYACENCIA = Dict(
 
 mutable struct Territorio
     id::Int
-    dueno::Int                  # 0 = Neutral, 1..3 = ID del Agente
+    dueno::Int                 
     tropas::Int
-    valor_estrategico::Float64  # Importancia del nodo (1.0 base, 2.0 expansión)
+    valor_estrategico::Float64 
 end
 
 mutable struct AgenteMVP
     id::Int
-    tipo::Symbol                # :aleatorio, :reactivo, :utilidad
+    tipo::Symbol               
     intencion_ataque::Union{Nothing, Tuple{Int, Int}}
 end
 
@@ -140,14 +140,12 @@ function simular_partida_mvp(tipos_agentes::Vector{Symbol}; semilla::Int=42, max
     for turno in 1:max_ticks
         verbose && println("\n--- TURNO $(turno) ---")
 
-        # Fase 1: Refuerzo automático
         for t in values(mapa)
             if t.dueno != 0
                 t.tropas += 1
             end
         end
 
-        # Fase 3: Acción
         orden = shuffle(rng, [1, 2, 3])
         for id_ag in orden
             ag = agentes[id_ag]
@@ -164,10 +162,8 @@ function simular_partida_mvp(tipos_agentes::Vector{Symbol}; semilla::Int=42, max
             end
         end
 
-        # Victoria total
         for id_ag in 1:3
             if all(t -> t.dueno == id_ag, values(mapa))
-                # AQUÍ ESTABA LA TRAMPA: $(turno) entre paréntesis para que no lea la exclamación final
                 verbose && println("\n¡VICTORIA TOTAL del Agente $id_ag ($(agentes[id_ag].tipo)) en el turno $(turno)!")
                 return id_ag, turno
             end
