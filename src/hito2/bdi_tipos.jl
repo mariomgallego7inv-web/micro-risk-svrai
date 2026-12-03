@@ -1,4 +1,3 @@
-#Primero
 # Estructuras BDI (Creencias, Deseos, Intenciones), entorno y tipos FIPA.
 const ADYACENCIA = Dict(
     1 => [2, 3, 4, 6],
@@ -11,39 +10,39 @@ const ADYACENCIA = Dict(
 
 mutable struct Territorio
     id::Int
-    dueno::Int                  # 0 = Neutral, 1..3 = ID del Agente
+    dueno::Int                  
     tropas::Int
-    valor_estrategico::Float64  # 1.0 base inicial, 2.0 territorio neutral
+    valor_estrategico::Float64  
 end
 
 struct MensajeFIPA
     emisor::Int
     receptor::Int
-    acto::Symbol                # :propose, :agree, :refuse
-    tipo_pacto::Symbol          # :no_agresion, :ataque_conjunto
-    objetivo::Int               # 0 si es :no_agresion, ID del 3er agente si es :ataque_conjunto
+    acto::Symbol                # propose, agree, refuse
+    tipo_pacto::Symbol          # no_agresion, ataque_conjunto
+    objetivo::Int               # 0 si es no_agresion, ID del 3er agente si es ataque_conjunto
     turno::Int
 end
 
 struct Pacto
     agente_a::Int
     agente_b::Int
-    tipo::Symbol                # :no_agresion, :ataque_conjunto
+    tipo::Symbol                # no_agresion, ataque_conjunto
     objetivo::Int
     turno_fin::Int
 end
 
 mutable struct Creencias
-    confianza::Dict{Int, Float64}           # T_ij in [0, 1] hacia cada vecino
+    confianza::Dict{Int, Float64}           # T_ij [0, 1] hacia cada vecino
     ataques_recibidos::Dict{Int, Int}       # Historial de agresiones sufridas por rival
     pactos_activos::Vector{Pacto}           # Acuerdos vigentes (máx. 1 por agente)
 end
 
 mutable struct AgenteBDI
     id::Int
-    perfil::Symbol                          # :cooperativo, :oportunista, :rencoroso, :reactivo, :aleatorio
+    perfil::Symbol                          # cooperativo, oportunista, rencoroso, reactivo, aleatorio
     creencias::Creencias
-    deseos::Vector{Symbol}                  # [:control_territorial, :supervivencia]
+    deseos::Vector{Symbol}                  # [control_territorial, supervivencia]
     intencion_ataque::Union{Nothing, Tuple{Int, Int}}
     inbox::Vector{MensajeFIPA}
 end
@@ -51,7 +50,7 @@ end
 mutable struct MetricasPartida
     ganador_id::Int
     turnos::Int
-    mensajes::Dict{Symbol, Int}             # Conteo de :propose, :agree, :refuse
+    mensajes::Dict{Symbol, Int}             # Conteo de propose, agree, refuse
     pactos_acordados::Int
     traiciones::Vector{Int}                 # Rupturas de pacto por agente [ag1, ag2, ag3]
     cumplimientos::Vector{Int}              # Turnos con pacto respetado por agente
