@@ -1,6 +1,5 @@
-#Cuarto
 # Simulación por turnos (3 fases) y torneo Monte Carlo mixto.
-# src/simulacion_hito2.jl
+
 using Random
 
 include("bdi_tipos.jl")
