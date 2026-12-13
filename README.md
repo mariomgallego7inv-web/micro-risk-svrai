@@ -7,11 +7,11 @@ Simulación multi-agente en **Julia** inspirada en *Risk* para analizar el surgi
 ```text
 micro-risk-svrai/
 ├── docs/
-│   └── memoria.tex             # Documentación formal en LaTeX (Hitos 1 y 2)
+│   └── memoria.tex             # Documentación formal en LaTeX (pendiente - Hito 3)
 ├── results/                    # Salidas experimentales (CSV y gráficas)
 ├── src/
 │   ├── hito1/
-│   │   └── mvp_hito1.jl        # Entorno base y agentes sin comunicación
+│   │   └── microRisk_hito1.jl  # Entorno base y agentes sin comunicación
 │   └── hito2/
 │       ├── bdi_tipos.jl        # Creencias, Deseos, Intenciones, pactos y mensajes
 │       ├── comunicacion_fipa.jl# Protocolo de negociación (:propose, :agree, :refuse)
@@ -28,7 +28,7 @@ micro-risk-svrai/
 
 ## Ejecución del Hito 1
 ```bash
-julia src/hito1/mvp_hito1.jl
+julia src/hito1/microRisk_hito1.jl
 ```
 
 ## Ejecución del Hito 2
