@@ -40,9 +40,9 @@ end
 
 mutable struct AgenteBDI
     id::Int
-    perfil::Symbol                          # cooperativo, oportunista, rencoroso, reactivo, aleatorio
+    perfil::Symbol                          # cooperativo, oportunista, rencoroso, utilidad, reactivo, aleatorio
     creencias::Creencias
-    deseos::Vector{Symbol}                  # [control_territorial, supervivencia]
+    deseos::Vector{Symbol}                  # Prioridad dinámica entre :control_territorial y :supervivencia
     intencion_ataque::Union{Nothing, Tuple{Int, Int}}
     inbox::Vector{MensajeFIPA}
 end
@@ -50,6 +50,7 @@ end
 mutable struct MetricasPartida
     ganador_id::Int
     turnos::Int
+    turnos_supervivencia::Vector{Int}       # Turnos completos sobrevividos por agente [ag1, ag2, ag3]
     mensajes::Dict{Symbol, Int}             # Conteo de propose, agree, refuse
     pactos_acordados::Int
     traiciones::Vector{Int}                 # Rupturas de pacto por agente [ag1, ag2, ag3]
@@ -70,12 +71,22 @@ end
 
 function crear_agente(id::Int, perfil::Symbol)
     vecinos = [j for j in 1:3 if j != id]
-    conf_inicial = perfil == :cooperativo ? 0.80 : (perfil == :oportunista ? 0.55 : 0.70)
+    conf_inicial = if perfil == :cooperativo
+        0.80
+    elseif perfil == :oportunista
+        0.55
+    elseif perfil == :rencoroso
+        0.70
+    else
+        0.0
+    end
     confianza = Dict(j => conf_inicial for j in vecinos)
     ataques = Dict(j => 0 for j in vecinos)
     creencias = Creencias(confianza, ataques, Pacto[])
     return AgenteBDI(id, perfil, creencias, [:control_territorial, :supervivencia], nothing, MensajeFIPA[])
 end
+
+esta_vivo(ag_id::Int, mapa::Dict{Int, Territorio}) = any(t -> t.dueno == ag_id, values(mapa))
 
 function tiene_pacto_con(ag::AgenteBDI, otro_id::Int)
     for p in ag.creencias.pactos_activos
