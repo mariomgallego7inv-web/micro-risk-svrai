@@ -1,5 +1,7 @@
-# Utilidad BDI, roles estratégicos (:cooperativo, :oportunista, :rencoroso) y confianza.
-# src/roles_utilidad.jl
+# Utilidad BDI, roles estratégicos (:cooperativo, :oportunista, :rencoroso),
+# gestión de deseos y actualización de confianza T_ij.
+# src/hito2/roles_utilidad.jl
+
 function acciones_posibles(ag::AgenteBDI, mapa::Dict{Int, Territorio})
     acciones = Tuple{Int, Int}[]
     for (id_orig, t_orig) in mapa
@@ -14,20 +16,46 @@ function acciones_posibles(ag::AgenteBDI, mapa::Dict{Int, Territorio})
     return acciones
 end
 
+function actualizar_deseos!(ag::AgenteBDI, mapa::Dict{Int, Territorio})
+    propios = [t for t in values(mapa) if t.dueno == ag.id]
+    isempty(propios) && return
+
+    n_terr = length(propios)
+    tropas_propias = sum(t.tropas for t in propios)
+    max_amenaza = 0
+    for t in propios
+        for id_vec in ADYACENCIA[t.id]
+            vecino = mapa[id_vec]
+            if vecino.dueno != 0 && vecino.dueno != ag.id && tiene_pacto_con(ag, vecino.dueno) === nothing
+                max_amenaza = max(max_amenaza, vecino.tropas)
+            end
+        end
+    end
+
+    # Si solo controla un territorio y está en situación vulnerable, prioriza :supervivencia
+    if n_terr == 1 && (tropas_propias <= 4 || max_amenaza > tropas_propias)
+        ag.deseos = [:supervivencia, :control_territorial]
+    else
+        ag.deseos = [:control_territorial, :supervivencia]
+    end
+end
+
 function calcular_utilidad_bdi(ag::AgenteBDI, orig::Territorio, dest::Territorio, mapa::Dict{Int, Territorio})
     t_atacantes = orig.tropas - 1
     t_defensoras = dest.tropas
     victima_id = dest.dueno
+    en_supervivencia = first(ag.deseos) == :supervivencia
 
     prob_victoria = t_atacantes / (t_atacantes + t_defensoras)
     ventaja_militar = (t_atacantes - t_defensoras) * 2.0
     bonus_nodo = dest.valor_estrategico * 3.0 + (victima_id == 0 ? 2.0 : 0.0)
 
+    peso_riesgo_base = en_supervivencia ? 0.60 : 0.50
     amenaza_vecinos = 0.0
     for id_vec in ADYACENCIA[orig.id]
         vecino = mapa[id_vec]
         if id_vec != dest.id && vecino.dueno != 0 && vecino.dueno != ag.id
-            factor_riesgo = tiene_pacto_con(ag, vecino.dueno) !== nothing ? 0.15 : 0.5
+            factor_riesgo = tiene_pacto_con(ag, vecino.dueno) !== nothing ? 0.15 : peso_riesgo_base
             amenaza_vecinos += vecino.tropas * factor_riesgo
         end
     end
@@ -37,17 +65,24 @@ function calcular_utilidad_bdi(ag::AgenteBDI, orig::Territorio, dest::Territorio
         pacto = tiene_pacto_con(ag, victima_id)
         if pacto !== nothing
             if ag.perfil == :cooperativo
+                # Jugador leal: penalización muy grande por romper un pacto (nunca lo hará)
                 modificador_diplomatico = -1000.0
             elseif ag.perfil == :oportunista
-                modificador_diplomatico = dest.valor_estrategico >= 2.0 ? 1.5 : 0.0
+                # Traidor: penalización pequeña por romper un pacto; si le merece la pena, traicionará
+                modificador_diplomatico = -1.5
             elseif ag.perfil == :rencoroso
-                modificador_diplomatico = ag.creencias.confianza[victima_id] >= 0.4 ? -1000.0 : 0.0
+                # Coopera mientras no haya sido atacado y mantenga confianza
+                if ag.creencias.ataques_recibidos[victima_id] == 0 && ag.creencias.confianza[victima_id] >= 0.4
+                    modificador_diplomatico = -1000.0
+                else
+                    modificador_diplomatico = 0.0
+                end
             end
         else
             if objetivo_ataque_conjunto(ag, victima_id)
                 modificador_diplomatico += 6.0
             end
-            if ag.perfil == :rencoroso && ag.creencias.confianza[victima_id] == 0.0
+            if ag.perfil == :rencoroso && (ag.creencias.confianza[victima_id] == 0.0 || ag.creencias.ataques_recibidos[victima_id] > 0)
                 modificador_diplomatico += 4.0
             end
         end
@@ -78,7 +113,7 @@ function decidir_accion_bdi!(ag::AgenteBDI, mapa::Dict{Int, Territorio}, rng::Ab
         ag.intencion_ataque = mejor_op
         return 0.0
     else
-        mejor_u = 1.5
+        mejor_u = first(ag.deseos) == :supervivencia ? 2.0 : 1.5
         mejor_op = nothing
         for (id_o, id_d) in opciones
             u = calcular_utilidad_bdi(ag, mapa[id_o], mapa[id_d], mapa)
