@@ -40,7 +40,7 @@ function actualizar_deseos!(ag::AgenteBDI, mapa::Dict{Int, Territorio})
     end
 end
 
-function calcular_utilidad_bdi(ag::AgenteBDI, orig::Territorio, dest::Territorio, mapa::Dict{Int, Territorio})
+function calcular_utilidad_bdi(ag::AgenteBDI, orig::Territorio, dest::Territorio, mapa::Dict{Int, Territorio}; penalizacion_oportunista::Float64=-1.5)
     t_atacantes = orig.tropas - 1
     t_defensoras = dest.tropas
     victima_id = dest.dueno
@@ -69,7 +69,7 @@ function calcular_utilidad_bdi(ag::AgenteBDI, orig::Territorio, dest::Territorio
                 modificador_diplomatico = -1000.0
             elseif ag.perfil == :oportunista
                 # Traidor: penalización pequeña por romper un pacto; si le merece la pena, traicionará
-                modificador_diplomatico = -1.5
+                modificador_diplomatico = penalizacion_oportunista
             elseif ag.perfil == :rencoroso
                 # Coopera mientras no haya sido atacado y mantenga confianza
                 if ag.creencias.ataques_recibidos[victima_id] == 0 && ag.creencias.confianza[victima_id] >= 0.4
@@ -91,7 +91,7 @@ function calcular_utilidad_bdi(ag::AgenteBDI, orig::Territorio, dest::Territorio
     return (prob_victoria * bonus_nodo) + ventaja_militar - amenaza_vecinos + modificador_diplomatico
 end
 
-function decidir_accion_bdi!(ag::AgenteBDI, mapa::Dict{Int, Territorio}, rng::AbstractRNG)
+function decidir_accion_bdi!(ag::AgenteBDI, mapa::Dict{Int, Territorio}, rng::AbstractRNG; penalizacion_oportunista::Float64=-1.5)
     opciones = acciones_posibles(ag, mapa)
     if isempty(opciones)
         ag.intencion_ataque = nothing
@@ -116,7 +116,7 @@ function decidir_accion_bdi!(ag::AgenteBDI, mapa::Dict{Int, Territorio}, rng::Ab
         mejor_u = first(ag.deseos) == :supervivencia ? 2.0 : 1.5
         mejor_op = nothing
         for (id_o, id_d) in opciones
-            u = calcular_utilidad_bdi(ag, mapa[id_o], mapa[id_d], mapa)
+            u = calcular_utilidad_bdi(ag, mapa[id_o], mapa[id_d], mapa; penalizacion_oportunista=penalizacion_oportunista)
             if u > mejor_u
                 mejor_u = u
                 mejor_op = (id_o, id_d)
