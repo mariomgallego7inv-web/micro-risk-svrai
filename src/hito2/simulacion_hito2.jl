@@ -6,7 +6,7 @@ include("bdi_tipos.jl")
 include("comunicacion_fipa.jl")
 include("roles_utilidad.jl")
 
-function simular_partida_bdi(perfiles::Vector{Symbol}; semilla::Int=42, max_ticks::Int=60, verbose::Bool=false)
+function simular_partida_bdi(perfiles::Vector{Symbol}; semilla::Int=42, max_ticks::Int=60, verbose::Bool=false, penalizacion_oportunista::Float64=-1.5)
     rng = MersenneTwister(semilla)
     mapa = inicializar_mapa()
     agentes = [crear_agente(i, perfiles[i]) for i in 1:3]
@@ -47,7 +47,7 @@ function simular_partida_bdi(perfiles::Vector{Symbol}; semilla::Int=42, max_tick
             esta_vivo(ag.id, mapa) || continue
 
             actualizar_deseos!(ag, mapa)
-            u_elegida = decidir_accion_bdi!(ag, mapa, rng)
+            u_elegida = decidir_accion_bdi!(ag, mapa, rng; penalizacion_oportunista=penalizacion_oportunista)
             metricas.utilidad_acumulada[ag.id] += u_elegida
 
             if ag.intencion_ataque !== nothing
