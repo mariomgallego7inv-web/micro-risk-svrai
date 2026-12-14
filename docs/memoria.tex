@@ -1,0 +1,319 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\usepackage{caption}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\title{\textbf{Simulación ``Micro-Risk'': Cooperación, Confianza y Traición en Sistemas Multi-Agente BDI con Comunicación FIPA-ACL}}
+\author{Mario Martínez Gallego\\
+\small Síntesis, Verificación y Razonamiento de Agentes Inteligentes (SVRAI)\\
+\small Máster Universitario en Lógica, Computación e Inteligencia Artificial (MULCIA)\\
+\small Universidad de Sevilla --- Curso 2026--2027}
+\date{Diciembre de 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Este trabajo diseña, implementa y evalúa \textbf{Micro-Risk}, una simulación multi-agente en Julia puro inspirada en el juego de estrategia \emph{Risk}, concebida para estudiar el surgimiento de coaliciones, la gestión dinámica de la confianza y el impacto de la traición bajo el marco del Dilema del Prisionero Iterado y la Teoría de Juegos. El entorno se abstrae como un grafo simétrico de 6 nodos con turnos discretos en tres fases (refuerzo, negociación y acción) y combate probabilístico. Sobre él se comparan agentes de línea base (\texttt{:aleatorio}, \texttt{:reactivo}, \texttt{:utilidad}) con agentes deliberativos de arquitectura \textbf{BDI + Utilidad} que intercambian actos de habla inspirados en \textbf{FIPA-ACL} (\texttt{:propose}, \texttt{:agree}, \texttt{:refuse}) a través de bandejas de entrada locales y formalizan tres perfiles estratégicos (\texttt{:cooperativo}, \texttt{:oportunista}, \texttt{:rencoroso}). A partir de una batería Monte Carlo de \textbf{9.800 partidas} repartidas en escenarios homogéneos, mixtos, de invasión 2v1, ablación contra líneas base y sensibilidad paramétrica, se obtienen tres conclusiones principales: (1) la capacidad de negociar coaliciones 2v1 desploma al agente racional sin comunicación hasta un 14.2--14.4\% de victorias; (2) la traición táctica del \texttt{:oportunista} conlleva un severo castigo reputacional en supervivencia (24.6 turnos frente a dos \texttt{:rencoroso} vs.\ 38.0 frente a dos \texttt{:cooperativo}); y (3) endurecer la penalización por traición ($\delta: 0 \to -15$) incrementa monotónicamente tanto la supervivencia (28.4 $\to$ 40.3 turnos) como la tasa de victoria (31.7\% $\to$ 38.3\%) del propio agente oportunista.
+\end{abstract}
+
+\section{Introducción y Motivación}
+
+Uno de los problemas centrales de los Sistemas Multi-Agente (SMA) consiste en comprender cómo agentes autónomos con intereses en conflicto deciden cooperar, formar coaliciones temporales o traicionar a sus aliados cuando no existe un controlador central~\cite{wooldridge2009}. En interacción repetida, la reputación y la memoria de agresiones previas alteran radicalmente los incentivos del equilibrio de Nash de una sola ronda~\cite{nash1950}, fenómeno clásicamente estudiado mediante el Dilema del Prisionero Iterado~\cite{axelrod1984}.
+
+El objetivo de este trabajo es diseñar e implementar un entorno experimental reproducible ---\textbf{Micro-Risk}--- que integre explícitamente cuatro pilares de la asignatura SVRAI~\cite{svrai2026}:
+\begin{enumerate}[nosep]
+    \item \textbf{Fundamentos y líneas base (Tema 1):} contraste entre agentes aleatorios, reactivos simples y basados en utilidad sin comunicación.
+    \item \textbf{Arquitecturas deliberativas BDI + Utilidad (Tema 2):} separación explícita de creencias subjetivas (confianza, historial de ataques y pactos), deseos priorizados dinámicamente e intenciones de acción.
+    \item \textbf{Comunicación y protocolos FIPA-ACL (Tema 4):} intercambio explícito de performativas (\texttt{:propose}, \texttt{:agree}, \texttt{:refuse}) mediante bandejas locales sin memoria privada compartida.
+    \item \textbf{Teoría de Juegos y dinámicas multi-agente (Tema 5):} formalización matemática de perfiles estratégicos, coaliciones 2v1 y análisis empírico de la traición y su castigo reputacional.
+\end{enumerate}
+
+Siguiendo un desarrollo incremental, el proyecto se organizó en tres hitos: \textbf{Hito 1 (MVP)} con el entorno base y los agentes sin comunicación (\texttt{src/hito1/microRisk\_hito1.jl}); \textbf{Hito 2 (Núcleo BDI + FIPA)} con implementación modular de tipos, protocolo de negociación, utilidad por roles y motor de simulación (\texttt{src/hito2/}); y \textbf{Hito 3 (Experimentación y Análisis)} con la batería Monte Carlo de 9.800 partidas, exportación a CSV, generación de gráficas vectoriales y este informe (\texttt{src/hito3/}, \texttt{results/}, \texttt{docs/memoria.tex}).
+
+\section{Formalización del Entorno de Simulación (\emph{Micro-Risk})}
+
+\subsection{Justificación de la abstracción y del lenguaje}
+Para centrar el esfuerzo en la arquitectura deliberativa y los protocolos de interacción ---evitando invertir semanas en un motor gráfico o un tablero complejo--- el mapa de \emph{Risk} se abstrae como un grafo discreto, estático y simétrico de 6 nodos. La implementación se ha realizado íntegramente en \textbf{Julia puro} apoyado únicamente en las librerías estándar (\texttt{Random}, \texttt{Statistics}, \texttt{Printf}), siguiendo el enfoque didáctico de las librerías de la asignatura (\texttt{c2-arquitecturas.jl} y \texttt{c4-comunicacion.jl})~\cite{svrai2026}. Esta decisión garantiza portabilidad inmediata, reproducibilidad determinista mediante semillas (\texttt{MersenneTwister}) y ejecución de casi 10.000 simulaciones en menos de dos segundos.
+
+\subsection{Topología del grafo y dinámica por turnos}
+El grafo $G = (V, E)$ consta de $V = \{1, \dots, 6\}$ con topología octaédrica regular de grado 4 (Figura~\ref{fig:grafo}: cada nodo tiene exactamente 4 vecinos y un único nodo opuesto no adyacente), asegurando simetría posicional estricta para los tres agentes:
+\begin{itemize}[nosep]
+    \item \textbf{Bases iniciales ($v \in \{1, 2, 3\}$):} asignadas inicialmente al agente $i \in \{1, 2, 3\}$, con $t_0 = 5$ tropas y valor estratégico $w_v = 1.0$.
+    \item \textbf{Territorios neutrales de expansión ($v \in \{4, 5, 6\}$):} inicialmente sin propietario ($d_v = 0$), con guarnición $t_0 = 2$ tropas y alto valor estratégico $w_v = 2.0$.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    scale=0.95,
+    base/.style={circle,draw=blue!70!black,fill=blue!12,thick,minimum size=9mm,font=\small\bfseries},
+    neut/.style={circle,draw=orange!80!black,fill=orange!15,thick,minimum size=9mm,font=\small\bfseries},
+    edge/.style={draw=black!55,thick}
+]
+    % Bases (triángulo exterior)
+    \node[base] (n1) at (90:2.35) {1};
+    \node[base] (n2) at (210:2.35) {2};
+    \node[base] (n3) at (330:2.35) {3};
+    % Neutrales (triángulo interior rotado 60 grados)
+    \node[neut] (n4) at (150:1.15) {4};
+    \node[neut] (n5) at (270:1.15) {5};
+    \node[neut] (n6) at (30:1.15) {6};
+
+    % Aristas exactas de ADYACENCIA (octaedro: 1-5, 2-6, 3-4 no conectados)
+    \draw[edge] (n1) -- (n2) -- (n3) -- (n1);
+    \draw[edge] (n4) -- (n5) -- (n6) -- (n4);
+    \draw[edge] (n1) -- (n4); \draw[edge] (n1) -- (n6);
+    \draw[edge] (n2) -- (n4); \draw[edge] (n2) -- (n5);
+    \draw[edge] (n3) -- (n5); \draw[edge] (n3) -- (n6);
+
+    % Etiquetas auxiliares
+    \node[font=\scriptsize,blue!70!black,above=1mm of n1] {Base Ag.1 ($5$ tr, $w=1$)};
+    \node[font=\scriptsize,blue!70!black,below left=0.5mm of n2] {Base Ag.2 ($5$ tr, $w=1$)};
+    \node[font=\scriptsize,blue!70!black,below right=0.5mm of n3] {Base Ag.3 ($5$ tr, $w=1$)};
+    \node[font=\scriptsize,orange!80!black] at (4.5,0.6) {\textbf{Nodos 4, 5, 6:} neutrales};
+    \node[font=\scriptsize,orange!80!black] at (4.5,0.15) {($2$ tropas, valor $w=2.0$)};
+    \node[font=\scriptsize,black!70] at (4.5,-0.55) {Grado regular $d(v)=4$};
+    \node[font=\scriptsize,black!70] at (4.5,-1.0) {No adyacentes: $(1,5),(2,6),(3,4)$};
+\end{tikzpicture}
+\caption{Grafo simétrico de 6 nodos de Micro-Risk (\texttt{ADYACENCIA}). La simetría octaédrica garantiza idénticas condiciones iniciales para los tres agentes.}
+\label{fig:grafo}
+\end{figure}
+
+Cada partida transcurre en turnos discretos $t = 1, \dots, T_{\max}$ ($T_{\max} = 60$) estructurados en \textbf{tres fases}:
+\begin{enumerate}[nosep]
+    \item \textbf{Fase 1 (Refuerzo):} cada territorio controlado por algún agente ($d_v \neq 0$) recibe $+1$ tropa. Se purgan pactos caducados ($t > t_{\text{fin}}$) y cada agente vivo actualiza sus deseos.
+    \item \textbf{Fase 2 (Negociación FIPA):} en orden aleatorio, los agentes deliberativos sin pacto activo pueden proponer acuerdos (\texttt{:no\_agresion} o \texttt{:ataque\_conjunto}) mediante paso real de mensajes.
+    \item \textbf{Fase 3 (Acción y Combate):} en orden aleatorio (\texttt{shuffle}), cada agente vivo delibera su intención de ataque $(u \to v)$ o mantiene posición. Si ataca a otro jugador, se actualizan confianza y pactos rotos antes de resolver el combate.
+\end{enumerate}
+
+En un ataque desde $u$ ($t_A = \text{tropas}(u) - 1$, dejando siempre 1 tropa de guarnición) hacia $v$ ($t_D = \text{tropas}(v)$), la probabilidad de victoria del atacante es:
+\begin{equation}
+    P_{\text{ganar}}(t_A, t_D) = \frac{t_A}{t_A + t_D} \in (0, 1).
+\end{equation}
+Si $r \sim \mathcal{U}(0,1) \le P_{\text{ganar}}$, el atacante conquista $v$ con $\max(1, t_A - \lfloor t_D / 2 \rfloor)$ sobrevivientes; en caso contrario, el defensor conserva $v$ con $\max(1, t_D - \lfloor t_A / 2 \rfloor)$ tropas. La partida finaliza por \emph{victoria total} si un agente domina los 6 nodos, o por puntuación de dominio ($100 \times \text{nodos} + \text{tropas}$) al alcanzar $T_{\max}$.
+
+\section{Arquitectura de Agentes, Comunicación y Teoría de Juegos}
+
+\subsection{Justificación del diseño arquitectónico}
+Un agente puramente reactivo responde con rapidez pero carece de memoria de agresiones y no puede valorar riesgos fronterizos ni alianzas. A su vez, un agente basado únicamente en utilidad maximiza su ganancia inmediata pero ignora el historial diplomático y queda expuesto frente a coaliciones 2v1. Combinar \textbf{BDI + Utilidad}~\cite{rao1995} permite separar limpiamente el estado mental subjetivo (confianza $T_{ij}$, memoria de ataques y acuerdos vigentes) de la evaluación cuantitativa de acciones, mientras que una capa explícita de comunicación \textbf{FIPA-ACL} desacopla la coordinación social de la toma de decisiones local.
+
+\subsection{Modelo BDI y función de utilidad}
+Cada agente deliberativo (\texttt{AgenteBDI} en \texttt{src/hito2/bdi\_tipos.jl}) mantiene:
+\begin{itemize}[nosep]
+    \item \textbf{Creencias (\texttt{Creencias}):} el estado observable del grafo, una matriz subjetiva de confianza $T_{ij} \in [0, 1]$ hacia cada rival $j$, el contador de agresiones sufridas \texttt{ataques\_recibidos[j]} y la lista de \texttt{pactos\_activos} (máximo un pacto vigente por agente, con duración $t_{\text{fin}} = t + 2$).
+    \item \textbf{Deseos (\texttt{deseos}):} priorización dinámica entre \texttt{:control\_territorial} y \texttt{:supervivencia} mediante \texttt{actualizar\_deseos!}. Si un agente queda reducido a un único territorio con $\le 4$ tropas o frente a un vecino hostil más fuerte, antepone \texttt{:supervivencia}; en caso contrario prioriza \texttt{:control\_territorial}.
+    \item \textbf{Intenciones (\texttt{intencion\_ataque} + pactos):} compromiso de acción en el turno actual (atacar $(u,v)$ o mantener posición) condicionado al mantenimiento de los pactos vigentes.
+\end{itemize}
+
+Para cada ataque legal $a = (u \to v)$, la función de utilidad \texttt{calcular\_utilidad\_bdi} evalúa:
+\begin{equation}
+    U_i(u \to v) = P_{\text{ganar}} \cdot B_{\text{nodo}}(v) + 2\,(t_A - t_D) - \sum_{\substack{k \in N(u) \setminus \{v\} \\ d_k \notin \{0, i\}}} \rho_{ik}\,t_k + M_{\text{dip}}(i, d_v),
+\end{equation}
+donde $B_{\text{nodo}}(v) = 3 w_v + 2 \cdot \mathbb{I}[d_v = 0]$ prima la conquista de nodos de alto valor y territorios neutrales; el factor de riesgo fronterizo es $\rho_{ik} = 0.15$ si existe pacto con $d_k$ y $\rho_{ik} = 0.60$ (en \texttt{:supervivencia}) o $0.50$ (en \texttt{:control\_territorial}) si no existe pacto. El agente solo ejecuta el mejor ataque si $U_i(a^*) > \tau$, con umbral $\tau = 2.0$ en modo \texttt{:supervivencia} y $\tau = 1.5$ en modo \texttt{:control\_territorial}.
+
+\subsection{Protocolo de comunicación FIPA-ACL sin memoria compartida}
+Siguiendo los principios del Tema 4, el estándar FIPA-ACL~\cite{fipa2002} y \texttt{c4-comunicacion.jl}~\cite{svrai2026}, los agentes \textbf{no consultan ni modifican directamente las creencias privadas de otros agentes}. Toda negociación ocurre en \texttt{src/hito2/comunicacion\_fipa.jl} mediante estructuras inmutables \texttt{MensajeFIPA} depositadas en las bandejas locales (\texttt{inbox}) y atendidas por \textbf{despacho múltiple} sobre la performativa (\texttt{atender\_mensaje!(ag, ::Val\{acto\}, ...)}):
+\begin{itemize}[nosep]
+    \item \texttt{:propose}: el emisor propone un pacto de \texttt{:ataque\_conjunto} contra el líder si el tercer agente domina en fuerza y $T_{i,\text{tercero}} < 0.65$, o un pacto de \texttt{:no\_agresion} en caso contrario.
+    \item \texttt{:agree}: el receptor evalúa exclusivamente sus propias creencias (disponibilidad de pacto, validez del objetivo, $T_{ji}$ y \texttt{ataques\_recibidos[i]}). Si acepta, registra el pacto en sus creencias y envía un \texttt{MensajeFIPA(:agree)} al \texttt{inbox} del emisor, quien al procesarlo registra su copia del pacto.
+    \item \texttt{:refuse}: si el receptor ya tiene pacto, es un perfil de línea base sin negociación o desconfía del emisor, deposita un \texttt{MensajeFIPA(:refuse)} en el \texttt{inbox} del proponente.
+\end{itemize}
+
+\subsection{Roles estratégicos y actualización de confianza}
+La Tabla~\ref{tab:roles} resume la formalización matemática de los perfiles BDI y las líneas base. Al finalizar cada turno con pacto respetado, la confianza hacia el socio se refuerza en $+0.05$ (tope $1.0$). Ante un ataque sin pacto, la confianza de la víctima cae en $-0.35$ (o directamente a $0.0$ si es \texttt{:rencoroso}). Ante una \textbf{traición} (ataque rompiendo pacto), el pacto se cancela, la confianza de la víctima cae a $T_{\text{víctima},\text{traidor}} = 0.0$ y el tercer agente aplica una penalización reputacional indirecta de $-0.25$.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lccccp{4.3cm}@{}}
+\toprule
+\textbf{Perfil} & $T_0$ & \textbf{Umb.\ prop./acep.} & \textbf{Mod.\ pacto} & \textbf{Bono extra} & \textbf{Comportamiento} \\
+\midrule
+\texttt{:cooperativo} & 0.80 & 0.45 / 0.45$^*$ & $-1000.0$ & $+6.0$ (conj.) & Leal; nunca traiciona. Aumenta exigencia si sufrió ataques previos. \\
+\texttt{:oportunista} & 0.55 & 0.30 / 0.25 & $\delta = -1.5$ & $+6.0$ (conj.) & Traiciona si la ganancia táctica supera la penalización pequeña $\delta$. \\
+\texttt{:rencoroso}   & 0.70 & 0.40 / 0.45 & $-1000.0^\dagger$ & $+6.0$ / $+4.0$ & \emph{Grim Trigger}: coopera hasta sufrir un ataque; luego rechaza pactos y aplica $+4.0$ de represalia. \\
+\midrule
+\texttt{:utilidad}    & ---  & No negocia & $0.0$ & --- & Misma función de utilidad sin FIPA (ablación). \\
+\texttt{:reactivo}    & ---  & No negocia & --- & --- & Ataca siempre al vecino adyacente más débil si $t_A \ge t_D$. \\
+\texttt{:aleatorio}   & ---  & No negocia & --- & --- & Elige ataque legal al azar (25\% mantiene posición). \\
+\bottomrule
+\end{tabular}
+\caption{Formalización de los perfiles estratégicos BDI y líneas base. $^*$En modo \texttt{:supervivencia} el umbral base del cooperativo baja a $0.35$ y suma $+0.10\min(2,\text{ataques})$. $^\dagger$Solo si \texttt{ataques\_recibidos}$=0$ y $T_{ij}\ge 0.4$; si no, $0.0$.}
+\label{tab:roles}
+\end{table}
+
+\section{Metodología Experimental}
+
+La evaluación experimental (\texttt{src/hito3/experimentos\_hito3.jl}) ejecuta \textbf{9.800 partidas Monte Carlo} con horizonte $T_{\max} = 60$ turnos, semillas deterministas $s \in \{1,\dots,N\}$ y rotación cíclica de asientos (\texttt{circshift(perfiles, s)}) para anular cualquier sesgo de orden de turno o nodo inicial. Los experimentos se dividen en cuatro bloques:
+\begin{itemize}[nosep]
+    \item \textbf{Bloque A (Homogéneos, $N=500$/escenario):} 6 ecosistemas homogéneos (\texttt{H1}--\texttt{H6}) de 3 agentes idénticos para medir estabilidad y coste comunicativo intrínseco.
+    \item \textbf{Bloque B (Mixto BDI e Invasión 2v1, $N=500$/escenario):} escenario mixto \texttt{M1} (\texttt{C+O+R}) y tres torneos de invasión tipo Dilema del Prisionero (\texttt{M2}: 1 Oport vs.\ 2 Coop; \texttt{M3}: 1 Oport vs.\ 2 Renc; \texttt{M4}: 1 Coop vs.\ 2 Oport).
+    \item \textbf{Bloque C (Líneas base y ablación, $N=500$/escenario):} línea base del Hito 1 (\texttt{B1}), cada perfil BDI contra \texttt{:reactivo}+\texttt{:aleatorio} (\texttt{B2}--\texttt{B4}) y estudio de ablación enfrentando parejas BDI contra \texttt{:utilidad} sin FIPA (\texttt{B5}, \texttt{B6}).
+    \item \textbf{Bloque D (Sensibilidad de $\delta$, $N=300$/punto):} barrido de la penalización por traición del \texttt{:oportunista} $\delta \in \{0.0, -0.5, -1.5, -3.0, -6.0, -15.0\}$ en el escenario mixto \texttt{M1}.
+\end{itemize}
+
+Se recogen cuatro familias de métricas objetivas: (1) \textbf{Tasa de victoria (\%)} y \textbf{supervivencia media} (turnos completos vivos); (2) \textbf{índice de traición vs.\ cooperación} (traiciones por partida, turnos de pacto cumplido y utilidad acumulada media); (3) \textbf{coste comunicativo} (media de \texttt{PROPOSE}, \texttt{AGREE} y \texttt{REFUSE}); y (4) \textbf{eficacia de alianzas} (tasa de aceptación $\text{AGREE}/\text{PROPOSE}$ y porcentaje de pactos sin traición).
+
+\section{Resultados y Análisis Crítico}
+
+\subsection{Escenarios homogéneos (Bloque A) y dinámicas de invasión 2v1 (Bloque B)}
+
+La Tabla~\ref{tab:homogeneos_mixto} y la Figura~\ref{fig:homogeneos} resumen los resultados de los Bloques A y B. En los escenarios homogéneos emergen tres regímenes claramente diferenciados:
+\begin{itemize}[nosep]
+    \item \textbf{Estabilidad diplomática (\texttt{H1} y \texttt{H3}):} tres cooperativos alcanzan 55.4 turnos de duración media, 44.4 turnos de supervivencia, 0 traiciones y solo un 9.4\% de conquistas totales. Tres rencorosos resultan aún más eficientes comunicativamente: logran 16.6 pactos/partida con solo 21.9 propuestas (\textbf{76.2\% de aceptación}), frente al 44.5\% de los cooperativos.
+    \item \textbf{Colapso de confianza (\texttt{H2}):} tres oportunistas generan 0.91 traiciones/partida (454 en 500 partidas), desplomando la tasa de aceptación a \textbf{14.4\%} (34.3 rechazos frente a 5.7 acuerdos) y multiplicando las conquistas totales al 32.8\% (duración 43.8 turnos).
+    \item \textbf{Guerra total sin diplomacia (\texttt{H5}, \texttt{H6}):} reactivos y aleatorios resuelven casi el 100\% de partidas por eliminación total en 13.4--14.9 turnos (supervivencia media de 9.1--10.2 turnos), mientras que \texttt{H4} (\texttt{3x utilidad}) tiende al estancamiento defensivo (57.5 turnos, 5.2\% victorias totales) por la aversión simétrica al riesgo fronterizo.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Escenario} & \textbf{Dur.\ (t)} & \textbf{Vic.\ Tot.} & \textbf{P / A / R} & \textbf{Acep.\ (\%)} & \textbf{Traic./p} & \textbf{Superv.\ por perfil (t)} \\
+\midrule
+\texttt{H1} (3$\times$Coop)   & 55.4 & 9.4\%   & 39.2 / 17.4 / 21.7 & 44.5\% & 0.00 & C: 44.4 \\
+\texttt{H2} (3$\times$Oport)  & 43.8 & 32.8\%  & 40.0 / 5.7 / 34.3  & 14.4\% & 0.91 & O: 37.7 \\
+\texttt{H3} (3$\times$Renc)   & 50.7 & 19.0\%  & 21.9 / 16.6 / 5.2  & 76.2\% & 0.00 & R: 36.8 \\
+\texttt{H4} (3$\times$Util)   & 57.5 & 5.2\%   & 0.0 / 0.0 / 0.0    & ---    & 0.00 & U: 56.2 \\
+\texttt{H5} (3$\times$React)  & 13.4 & 99.8\%  & 0.0 / 0.0 / 0.0    & ---    & 0.00 & Re: 9.1 \\
+\texttt{H6} (3$\times$Aleat)  & 14.9 & 100.0\% & 0.0 / 0.0 / 0.0    & ---    & 0.00 & Al: 10.2 \\
+\midrule
+\texttt{M1} (C + O + R)       & 44.9 & 31.4\%  & 26.9 / 12.0 / 14.9 & 44.4\% & 0.38 & C: 39.9 \textbar\ O: 31.1 \textbar\ R: 34.0 \\
+\texttt{M2} (O vs.\ 2C)       & 51.4 & 17.6\%  & 38.2 / 13.5 / 24.7 & 35.4\% & 0.39 & O: 38.0 \textbar\ C: 43.9 \\
+\texttt{M3} (O vs.\ 2R)       & 38.4 & 45.0\%  & 19.0 / 10.8 / 8.2  & 56.8\% & 0.44 & O: \textbf{24.6} \textbar\ R: 31.2 \\
+\texttt{M4} (C vs.\ 2O)       & 45.9 & 28.6\%  & 35.2 / 8.8 / 26.4  & 25.0\% & 0.66 & C: 40.5 \textbar\ O: 37.0 \\
+\bottomrule
+\end{tabular}
+\caption{Resumen cuantitativo de los Bloques A (homogéneos) y B (mixto e invasión), $N=500$ partidas por escenario.}
+\label{tab:homogeneos_mixto}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/fig2_dilema_prisionero_y_homogeneos.png}
+\caption{Duración y supervivencia media en escenarios homogéneos (Panel A) y castigo reputacional en escenarios de invasión estratégica 2v1 (Panel B).}
+\label{fig:homogeneos}
+\end{figure}
+
+En el escenario mixto \texttt{M1} (\texttt{C+O+R}), las tasas de victoria resultan competitivas (\texttt{:cooperativo} 34.4\%, \texttt{:oportunista} 33.4\%, \texttt{:rencoroso} 32.2\%), pero la \textbf{supervivencia media} revela el coste real de traicionar: el \texttt{:oportunista} cae a \textbf{31.1 turnos} frente a \textbf{39.9} del \texttt{:cooperativo} y \textbf{34.0} del \texttt{:rencoroso}. Este efecto se amplifica dramáticamente en los escenarios de invasión: frente a dos cooperativos (\texttt{M2}), el \texttt{:oportunista} sobrevive 38.0 turnos; en cambio, frente a dos rencorosos (\texttt{M3}), el castigo \emph{Grim Trigger} reduce su supervivencia en más de 13 turnos (hasta \textbf{24.6 turnos}), dispara las conquistas totales al 45.0\% y recorta a la mitad el volumen de mensajes (19.0 vs.\ 38.2 propuestas) al cortarse toda vía diplomática tras la primera agresión.
+
+\subsection{Comparativa contra líneas base y ablación de comunicación (Bloque C)}
+
+La Figura~\ref{fig:lineas_base} expone dos hallazgos complementarios que ilustran con precisión la teoría de los Temas 2, 4 y 5:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/fig1_ablacion_y_lineas_base.png}
+\caption{Tasa de victoria en comparativas contra líneas base y ablación de FIPA (Panel A) y resumen de métricas del escenario mixto \texttt{M1} (Panel B).}
+\label{fig:lineas_base}
+\end{figure}
+
+\begin{enumerate}[nosep]
+    \item \textbf{Efecto decisivo de la comunicación FIPA (ablación \texttt{B5} y \texttt{B6}):} cuando dos agentes BDI compiten contra el agente \texttt{:utilidad} (idéntica función de utilidad pero sin capacidad de negociación), este último se hunde al \textbf{14.2\%} de victorias en \texttt{B5} (supervivencia 23.8 t frente a 53.6 t del cooperativo y 51.9 t del rencoroso) y al \textbf{14.4\%} en \texttt{B6} (frente al 46.6\% del oportunista y 39.0\% del rencoroso). La capacidad de reducir la amenaza fronteriza ($\rho_{ik} = 0.15$) y coordinar ataques 2v1 otorga una ventaja estratégica abrumadora frente a un agente racional aislado.
+    \item \textbf{Paradoja del agente reactivo en entornos sin socios cooperativos (\texttt{B1}--\texttt{B4}):} cuando un único agente deliberativo se enfrenta a \texttt{:reactivo} + \texttt{:aleatorio}, todas sus propuestas son rechazadas ($\text{AGREE} = 0$). Sin poder formar coaliciones, la prudencia defensiva de \texttt{:utilidad}, \texttt{:cooperativo} y \texttt{:oportunista} les hace ceder la iniciativa temprana al \texttt{:reactivo}, que aprovecha la bola de nieve del refuerzo territorial (+1 tropa/nodo) y alcanza un 55.0--55.4\% de victorias. Sin embargo, el perfil \texttt{:rencoroso} (\texttt{B4}) remonta de 28.6\% a \textbf{37.2\%} (reduciendo al reactivo al 45.6\%) y alcanza la mayor utilidad media (51.8), porque al recibir el primer golpe activa su bono de represalia $+4.0$ y rompe la parálisis defensiva.
+\end{enumerate}
+
+\subsection{Coste comunicativo y eficacia de las alianzas}
+
+La Figura~\ref{fig:comunicacion} muestra el balance entre volumen de mensajes y calidad de los pactos. Se verifica conservación exacta de protocolo en todas las partidas ($\text{PROPOSE} = \text{AGREE} + \text{REFUSE}$, pues cada propuesta recibe exactamente una respuesta real en el \texttt{inbox}). Destaca el contraste entre \texttt{H3} (\texttt{3x rencoroso}: 76.2\% de aceptación y 100\% de fidelidad con solo 21.9 mensajes/partida) y \texttt{H2} (\texttt{3x oportunista}: 40.0 propuestas/partida con solo 14.4\% de aceptación y 84.2\% de fidelidad), demostrando que la falta de fiabilidad incrementa el tráfico comunicativo estéril mientras destruye la utilidad de la negociación.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/fig3_comunicacion_y_alianzas.png}
+\caption{Coste comunicativo por partida (Panel A) y eficacia/fidelidad de acuerdos FIPA-ACL (Panel B) en los nueve escenarios con negociación.}
+\label{fig:comunicacion}
+\end{figure}
+
+\subsection{Análisis de sensibilidad sobre la penalización por traición (Bloque D)}
+
+El barrido paramétrico sobre $\delta \in \{0.0, -0.5, -1.5, -3.0, -6.0, -15.0\}$ en \texttt{M1} (Figura~\ref{fig:sensibilidad} y Tabla~\ref{tab:sensibilidad}) confirma empíricamente el resultado clásico de Axelrod~\cite{axelrod1984}:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/fig4_sensibilidad_traicion.png}
+\caption{Efecto de la penalización por ruptura de pacto $\delta$ sobre traiciones y supervivencia (Panel A) y sobre la tasa de victoria de los perfiles BDI (Panel B).}
+\label{fig:sensibilidad}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}cccccccc@{}}
+\toprule
+$\delta$ & \textbf{Traic.\ Oport./p} & \textbf{Fidelidad} & \textbf{Vic.\ Coop.} & \textbf{Vic.\ Oport.} & \textbf{Vic.\ Renc.} & \textbf{Surv.\ Oport.\ (t)} & \textbf{Dur.\ (t)} \\
+\midrule
+$0.0$   & 0.48 & 96.0\%  & 34.0\% & 31.7\% & 34.3\% & 28.4 & 46.0 \\
+$-0.5$  & 0.47 & 96.2\%  & 33.3\% & 32.0\% & 34.7\% & 28.7 & 45.9 \\
+$-1.5$  & 0.39 & 96.8\%  & 34.7\% & 33.0\% & 32.3\% & 30.2 & 45.3 \\
+$-3.0$  & 0.33 & 97.4\%  & 34.0\% & 33.0\% & 33.0\% & 31.7 & 46.3 \\
+$-6.0$  & 0.15 & 99.0\%  & 31.0\% & 37.0\% & 32.0\% & 36.1 & 49.4 \\
+$-15.0$ & 0.00 & 100.0\% & 29.7\% & \textbf{38.3\%} & 32.0\% & \textbf{40.3} & 53.0 \\
+\bottomrule
+\end{tabular}
+\caption{Sensibilidad en el escenario mixto BDI ($N=300$ partidas/punto) al variar la penalización $\delta$ del perfil \texttt{:oportunista}.}
+\label{tab:sensibilidad}
+\end{table}
+
+Cuando traicionar no tiene coste ($\delta = 0.0$), el \texttt{:oportunista} registra su mayor volumen de traiciones ($0.48$/partida), pero obtiene su \textbf{peor tasa de victoria (31.7\%)} y su \textbf{menor supervivencia (28.4 turnos)}. Al incrementar la disciplina diplomática hacia $\delta = -15.0$, las traiciones descienden hasta $0.00$/partida, su supervivencia crece monotónicamente hasta \textbf{40.3 turnos} (+41.9\%) y su tasa de victoria sube hasta \textbf{38.3\%}. La razón es estructural: el \texttt{:oportunista} combina umbrales de negociación más flexibles ($0.30/0.25$) que le permiten cerrar pactos con mayor facilidad que el cooperativo o el rencoroso; cuando evita traicionar impulsivamente, capitaliza esa flexibilidad diplomática sin desencadenar el castigo reputacional ni el bloqueo permanente del rencoroso.
+
+\section{Conclusiones y Trabajo Futuro}
+
+Los experimentos realizados sobre \emph{Micro-Risk} demuestran cómo fenómenos globales complejos emergen de reglas locales simples cuando se acoplan arquitecturas BDI, comunicación FIPA-ACL y mecanismos de reputación:
+\begin{enumerate}[nosep]
+    \item \textbf{La comunicación transforma el equilibrio estratégico:} un agente racional sin protocolo de coaliciones (\texttt{:utilidad}) pierde de forma sistemática ($\approx 14\%$) frente a agentes con idéntica utilidad capaces de negociar pactos 2v1.
+    \item \textbf{La arquitectura óptima depende del entorno social:} en ecosistemas hostiles sin cooperación posible (\texttt{B1}--\texttt{B3}), la agresividad reactiva domina sobre la deliberación prudente; en cambio, la memoria defensiva del \texttt{:rencoroso} corrige parcialmente esa desventaja y castiga severamente la traición en entornos diplomáticos (\texttt{M3}).
+    \item \textbf{La reputación penaliza la miopía táctica:} en partidas repetidas con memoria, contener la tentación de romper acuerdos a corto plazo maximiza tanto la supervivencia como las victorias a largo plazo, reproduciendo los principios del Dilema del Prisionero Iterado.
+\end{enumerate}
+
+Como \textbf{limitaciones y trabajo futuro}, el entorno actual asume observabilidad completa del tablero y pactos de duración fija ($t+2$). Dos extensiones naturales consisten en: (a) incorporar la extensión opcional del \textbf{Hito 4}, sustituyendo un agente BDI por un agente ReAct basado en LLM mediante \texttt{PromptingTools.jl} para evaluar su coherencia diplomática y tasa de alucinaciones frente a los perfiles formales; y (b) ampliar el grafo a $N \ge 4$ agentes para analizar el reparto justo del valor de las coaliciones mediante el \emph{Valor de Shapley} visto en la Clase 5.
+
+\begin{thebibliography}{9}
+\bibitem{rao1995}
+A.~S. Rao y M.~P. Georgeff, ``BDI Agents: From Theory to Practice'', \emph{Proc.\ First International Conference on Multi-Agent Systems (ICMAS)}, pp.~312--319, 1995.
+
+\bibitem{axelrod1984}
+R.~Axelrod, \emph{The Evolution of Cooperation}. Basic Books, 1984.
+
+\bibitem{wooldridge2009}
+M.~Wooldridge, \emph{An Introduction to MultiAgent Systems}, 2.\textsuperscript{a} ed. John Wiley \& Sons, 2009.
+
+\bibitem{fipa2002}
+Foundation for Intelligent Physical Agents (FIPA), \emph{FIPA ACL Message Structure Specification}, SC00061G, 2002.
+
+\bibitem{nash1950}
+J.~Nash, ``Equilibrium points in $n$-person games'', \emph{Proceedings of the National Academy of Sciences}, vol.~36, n.\textsuperscript{o}~1, pp.~48--49, 1950.
+
+\bibitem{svrai2026}
+F.~Sancho Caparrini, \emph{Material docente de Síntesis, Verificación y Razonamiento de Agentes Inteligentes (SVRAI 2026--27)}, Dpto.\ de Ciencias de la Computación e Inteligencia Artificial, Universidad de Sevilla. \url{https://www.cs.us.es/~fsancho/Cursos/SVRAI2627/}
+\end{thebibliography}
+
+\appendix
+\section*{Apéndice: Reproducibilidad de Experimentos}
+El repositorio completo solo requiere Julia ($\ge 1.10$, probado en Julia 1.13.1) sin paquetes externos:
+\begin{verbatim}
+julia src/hito1/microRisk_hito1.jl       # Hito 1: MVP y torneo base (300 partidas)
+julia src/hito2/simulacion_hito2.jl      # Hito 2: traza semilla 7 y torneo mixto BDI
+julia src/hito3/experimentos_hito3.jl    # Hito 3: 9.800 partidas -> CSVs en results/
+julia src/hito3/generar_graficas.jl      # Hito 3: genera fig1..fig4 (.svg) en results/
+\end{verbatim}
+
+\end{document}
