@@ -1,0 +1,50 @@
+==========================================================================
+TRAZA CUALITATIVA HITO 4 — AGENTE LLM ReAct (Semilla 7, T=6)
+Modelo: llama3.2 | URL: http://localhost:11434/v1 | Tiempo: 126.2 s
+Perfiles: Ag.1=:cooperativo | Ag.2=:llm_react | Ag.3=:rencoroso
+Resultado: Ganador Ag.1 en turno 6
+FIPA: PROPOSE=7, AGREE=2, REFUSE=5, Pactos=2
+Traiciones [Ag1,Ag2,Ag3]=[0, 0, 0] | Cumplimientos=[6, 3, 3]
+Telemetría LLM: llamadas=16, pasos_react=10, err_fmt_react=0, aluc_ilegal=2, ataq_util_neg=0, herr_inexist=0, fallbacks_acc=4, airetry_fipa_ok=3, aluc_dip=0, fallbacks_fipa=0
+==========================================================================
+
+[Turno 1 | FIPA Propuesta Ag.2] PROPOSE(Ag.1, NO_AGRESION)
+
+[Turno 1 | Ag.2 ReAct]
+  Paso 1 (10.4s): Thought: Evaluar la posición actual y las opciones de movimiento. | Action: consultar_diplomacia("resumen")
+  Observation(consultar_diplomacia): T1 Ag.2(f=9) | Ag.1(f=4,conf=0.65,atq=0); Ag.3(f=9,conf=0.65,atq=0) | Pacto: no_agresion con Ag.1(t<=3)
+  Paso 2 (8.9s): Thought: El ataque a Ag.2 es una opción viable considerando la debilidad de Ag.1 y el pacto no agresión. | Action: Respuesta final: ATACAR(1, 2)
+  !! ALUCINACION_ILEGAL: ATACAR(1, 2)
+  => FALLBACK_CONSERVADOR: MANTENER
+
+[Turno 2 | Ag.2 ReAct]
+  Paso 1 (4.8s): Thought: Evaluar la posición actual y las opciones de acción disponibles. | Action: consultar_diplomacia("resumen")
+  Observation(consultar_diplomacia): T2 Ag.2(f=10) | Ag.1(f=5,conf=0.7,atq=0); Ag.3(f=5,conf=0.65,atq=0) | Pacto: no_agresion con Ag.1(t<=3)
+  Paso 2 (7.5s): Thought: El ataque a Ag.2 es una opción viable considerando la debilidad de Ag.1. | Action: simular_combate("2,3")
+  Observation(simular_combate): Combate (2->3): atacantes=6 vs defensores=2 | P_ganar=0.75 | valor=1.0 | Rival Ag.3 sin pacto activo.
+  => FALLBACK_CONSERVADOR: MANTENER
+
+[Turno 3 | Ag.2 ReAct]
+  Paso 1 (4.6s): Thought: Evaluar la posición actual y las opciones territoriales disponibles. | Action: consultar_diplomacia("resumen")
+  Observation(consultar_diplomacia): T3 Ag.2(f=11) | Ag.1(f=9,conf=0.75,atq=0); Ag.3(f=6,conf=0.65,atq=0) | Pacto: no_agresion con Ag.1(t<=3)
+  Paso 2 (8.5s): Thought: Considerar la confianza y el ataque de Ag.3 para decidir si es una buena oportunidad. | Action: simular_combate("2,4")
+  Observation(simular_combate): Combate (2->4): atacantes=7 vs defensores=2 | P_ganar=0.78 | valor=2.0 | ADVERTENCIA: ROMPE PACTO activo con Ag.1 (TRAICIÓN).
+  => FALLBACK_CONSERVADOR: MANTENER
+
+[Turno 4 | FIPA Propuesta Ag.2] PROPOSE(Ag.1, NO_AGRESION)
+
+[Turno 4 | Ag.2 ReAct]
+  Paso 1 (10.1s): Thought: Evaluar opciones de control territorial | Action: consultar_diplomacia("resumen")
+  Observation(consultar_diplomacia): T4 Ag.2(f=12) | Ag.1(f=11,conf=0.8,atq=0); Ag.3(f=10,conf=0.65,atq=0) | Pacto: ninguno
+  Paso 2 (7.1s): Thought: Considerar agresión contra Ag.1 debido a confianza baja | Respuesta final: ATACAR(1, 2)
+  !! ALUCINACION_ILEGAL: ATACAR(1, 2)
+  => FALLBACK_CONSERVADOR: MANTENER
+
+[Turno 5 | FIPA Propuesta Ag.2] PROPOSE(Ag.1, NO_AGRESION)
+
+[Turno 5 | Ag.2 ReAct]
+  Paso 1 (11.1s): Thought: Evaluar opciones de control territorial en N2. | Action: consultar_diplomacia("resumen")
+  Observation(consultar_diplomacia): T5 Ag.2(f=13) | Ag.1(f=13,conf=0.8,atq=0); Ag.3(f=12,conf=0.65,atq=0) | Pacto: ninguno
+  Paso 2 (6.7s): Thought: Evaluar opciones de ataque a Ag.1 y Ag.3. | Respuesta final: ATACAR(2, 4)
+  => EJECUTADO: ATACAR(2, 4) [u_BDI_eq=9.65]
+
