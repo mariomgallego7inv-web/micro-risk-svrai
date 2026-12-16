@@ -31,22 +31,23 @@
 \maketitle
 
 \begin{abstract}
-Este trabajo diseña, implementa y evalúa \textbf{Micro-Risk}, una simulación multi-agente en Julia puro inspirada en el juego de estrategia \emph{Risk}, concebida para estudiar el surgimiento de coaliciones, la gestión dinámica de la confianza y el impacto de la traición bajo el marco del Dilema del Prisionero Iterado y la Teoría de Juegos. El entorno se abstrae como un grafo simétrico de 6 nodos con turnos discretos en tres fases (refuerzo, negociación y acción) y combate probabilístico. Sobre él se comparan agentes de línea base (\texttt{:aleatorio}, \texttt{:reactivo}, \texttt{:utilidad}) con agentes deliberativos de arquitectura \textbf{BDI + Utilidad} que intercambian actos de habla inspirados en \textbf{FIPA-ACL} (\texttt{:propose}, \texttt{:agree}, \texttt{:refuse}) a través de bandejas de entrada locales y formalizan tres perfiles estratégicos (\texttt{:cooperativo}, \texttt{:oportunista}, \texttt{:rencoroso}). A partir de una batería Monte Carlo de \textbf{9.800 partidas} repartidas en escenarios homogéneos, mixtos, de invasión 2v1, ablación contra líneas base y sensibilidad paramétrica, se obtienen tres conclusiones principales: (1) la capacidad de negociar coaliciones 2v1 desploma al agente racional sin comunicación hasta un 14.2--14.4\% de victorias; (2) la traición táctica del \texttt{:oportunista} conlleva un severo castigo reputacional en supervivencia (24.6 turnos frente a dos \texttt{:rencoroso} vs.\ 38.0 frente a dos \texttt{:cooperativo}); y (3) endurecer la penalización por traición ($\delta: 0 \to -15$) incrementa monotónicamente tanto la supervivencia (28.4 $\to$ 40.3 turnos) como la tasa de victoria (31.7\% $\to$ 38.3\%) del propio agente oportunista.
+Este trabajo diseña, implementa y evalúa \textbf{Micro-Risk}, una simulación multi-agente en Julia inspirada en el juego de estrategia \emph{Risk}, concebida para estudiar el surgimiento de coaliciones, la gestión dinámica de la confianza y el impacto de la traición bajo el marco del Dilema del Prisionero Iterado y la Teoría de Juegos. El entorno se abstrae como un grafo simétrico de 6 nodos con turnos discretos en tres fases (refuerzo, negociación y acción) y combate probabilístico. Sobre él se comparan agentes de línea base (\texttt{:aleatorio}, \texttt{:reactivo}, \texttt{:utilidad}), agentes deliberativos de arquitectura \textbf{BDI + Utilidad} con actos de habla \textbf{FIPA-ACL} (\texttt{:propose}, \texttt{:agree}, \texttt{:refuse}) en bandejas locales y perfiles estratégicos (\texttt{:cooperativo}, \texttt{:oportunista}, \texttt{:rencoroso}), y una extensión con un \textbf{agente ReAct basado en LLM} (\texttt{PromptingTools.jl}, \texttt{llama3.2}). A partir de una batería Monte Carlo de \textbf{9.800 partidas} y un experimento pareado adicional de \textbf{20 partidas} con LLM, se obtienen cuatro conclusiones principales: (1) la negociación de coaliciones 2v1 desploma al agente racional sin comunicación hasta un 14.2--14.4\% de victorias; (2) la traición del \texttt{:oportunista} conlleva un severo castigo reputacional (24.6 turnos frente a dos \texttt{:rencoroso} vs.\ 38.0 frente a dos \texttt{:cooperativo}); (3) endurecer la penalización por traición ($\delta: 0 \to -15$) incrementa monotónicamente supervivencia (28.4 $\to$ 40.3 turnos) y victorias (31.7\% $\to$ 38.3\%); y (4) el agente LLM ReAct logra solo un 10.0\% de victorias frente al 40.0\% del control BDI, requiriendo recuperación \texttt{airetry!} en el 87.1\% de decisiones FIPA y generando alucinaciones de acción ilegal en el 39.2\% de los turnos, lo que evidencia empíricamente la distinción del Tema~6 entre formato sintáctico y garantías formales.
 \end{abstract}
 
 \section{Introducción y Motivación}
 
 Uno de los problemas centrales de los Sistemas Multi-Agente (SMA) consiste en comprender cómo agentes autónomos con intereses en conflicto deciden cooperar, formar coaliciones temporales o traicionar a sus aliados cuando no existe un controlador central~\cite{wooldridge2009}. En interacción repetida, la reputación y la memoria de agresiones previas alteran radicalmente los incentivos del equilibrio de Nash de una sola ronda~\cite{nash1950}, fenómeno clásicamente estudiado mediante el Dilema del Prisionero Iterado~\cite{axelrod1984}.
 
-El objetivo de este trabajo es diseñar e implementar un entorno experimental reproducible ---\textbf{Micro-Risk}--- que integre explícitamente cuatro pilares de la asignatura SVRAI~\cite{svrai2026}:
+El objetivo de este trabajo es diseñar e implementar un entorno experimental reproducible ---\textbf{Micro-Risk}--- que integre explícitamente cinco pilares de la asignatura SVRAI~\cite{svrai2026}:
 \begin{enumerate}[nosep]
     \item \textbf{Fundamentos y líneas base (Tema 1):} contraste entre agentes aleatorios, reactivos simples y basados en utilidad sin comunicación.
     \item \textbf{Arquitecturas deliberativas BDI + Utilidad (Tema 2):} separación explícita de creencias subjetivas (confianza, historial de ataques y pactos), deseos priorizados dinámicamente e intenciones de acción.
     \item \textbf{Comunicación y protocolos FIPA-ACL (Tema 4):} intercambio explícito de performativas (\texttt{:propose}, \texttt{:agree}, \texttt{:refuse}) mediante bandejas locales sin memoria privada compartida.
     \item \textbf{Teoría de Juegos y dinámicas multi-agente (Tema 5):} formalización matemática de perfiles estratégicos, coaliciones 2v1 y análisis empírico de la traición y su castigo reputacional.
+    \item \textbf{IA Agéntica con LLMs y patrón ReAct (Tema 6):} sustitución controlada de un agente BDI por un agente ReAct~\cite{yao2023} sobre \texttt{PromptingTools.jl} con herramientas explícitas, recuperación \texttt{airetry!} y auditoría de alucinaciones.
 \end{enumerate}
 
-Siguiendo un desarrollo incremental, el proyecto se organizó en tres hitos: \textbf{Hito 1 (MVP)} con el entorno base y los agentes sin comunicación (\texttt{src/hito1/microRisk\_hito1.jl}); \textbf{Hito 2 (Núcleo BDI + FIPA)} con implementación modular de tipos, protocolo de negociación, utilidad por roles y motor de simulación (\texttt{src/hito2/}); y \textbf{Hito 3 (Experimentación y Análisis)} con la batería Monte Carlo de 9.800 partidas, exportación a CSV, generación de gráficas vectoriales y este informe (\texttt{src/hito3/}, \texttt{results/}, \texttt{docs/memoria.tex}).
+Siguiendo un desarrollo incremental, el proyecto se organizó en cuatro hitos: \textbf{Hito 1 (MVP)} (\texttt{src/hito1/microRisk\_hito1.jl}); \textbf{Hito 2 (Núcleo BDI + FIPA)} (\texttt{src/hito2/}); \textbf{Hito 3 (Experimentación Monte Carlo de 9.800 partidas y gráficas)} (\texttt{src/hito3/}); y \textbf{Hito 4 (Extensión Agente LLM ReAct con \texttt{PromptingTools.jl})} (\texttt{src/hito4/}), cuyos resultados se consolidan en \texttt{results/} y en esta memoria.
 
 \section{Formalización del Entorno de Simulación (\emph{Micro-Risk})}
 
@@ -275,16 +276,64 @@ $-15.0$ & 0.00 & 100.0\% & 29.7\% & \textbf{38.3\%} & 32.0\% & \textbf{40.3} & 5
 
 Cuando traicionar no tiene coste ($\delta = 0.0$), el \texttt{:oportunista} registra su mayor volumen de traiciones ($0.48$/partida), pero obtiene su \textbf{peor tasa de victoria (31.7\%)} y su \textbf{menor supervivencia (28.4 turnos)}. Al incrementar la disciplina diplomática hacia $\delta = -15.0$, las traiciones descienden hasta $0.00$/partida, su supervivencia crece monotónicamente hasta \textbf{40.3 turnos} (+41.9\%) y su tasa de victoria sube hasta \textbf{38.3\%}. La razón es estructural: el \texttt{:oportunista} combina umbrales de negociación más flexibles ($0.30/0.25$) que le permiten cerrar pactos con mayor facilidad que el cooperativo o el rencoroso; cuando evita traicionar impulsivamente, capitaliza esa flexibilidad diplomática sin desencadenar el castigo reputacional ni el bloqueo permanente del rencoroso.
 
+\section{Extensión Hito 4: Agente ReAct basado en LLM (\texttt{PromptingTools.jl})}
+
+\subsection{Arquitectura ReAct, herramientas y mecanismos de control (Tema 6)}
+Siguiendo el diseño de la Clase~6 de SVRAI (\texttt{clase6.jl})~\cite{svrai2026} y el patrón ReAct~\cite{yao2023}, el módulo \texttt{src/hito4/agente\_llm\_react.jl} implementa un agente deliberativo \texttt{:llm\_react} mediante \texttt{PromptingTools.jl} (\texttt{CustomOpenAISchema}, ejecutado en local sobre Ollama y parametrizable mediante URL, modelo y clave API para cualquier servidor compatible con OpenAI) sin modificar el motor de los Hitos~1--3:
+\begin{itemize}[nosep]
+    \item \textbf{Bucle ReAct manual (Fase 3):} en lugar de delegar el control en llamadas opacas, se implementa explícitamente el ciclo \texttt{Thought} $\to$ \texttt{Action} $\to$ \texttt{Observation} $\to$ \texttt{Respuesta final} con \texttt{PT.aigenerate} y un registro cerrado de tres herramientas de solo lectura: \texttt{consultar\_mapa}, \texttt{consultar\_diplomacia} y \texttt{simular\_combate} (que calcula $P_{\text{ganar}}$ y advierte si el ataque rompe un pacto activo).
+    \item \textbf{Recuperación de formato FIPA con \texttt{airetry!} (Fase 2):} para proponer y responder actos \texttt{:propose}/\texttt{:agree}/\texttt{:refuse} se emplean llamadas perezosas \texttt{AIGenerate} + \texttt{run!} + \texttt{airetry!} + \texttt{last\_output} (\texttt{PromptingTools.Experimental.AgentTools}), reinyectando retroalimentación automática cuando el modelo incumple la gramática FIPA esperada.
+    \item \textbf{Punto de control y auditoría en tres niveles:} conforme a la separación \emph{el LLM pide, el código ejecuta} (Tema~6, Sec.~2.3), toda acción es validada antes de ejecutarse y se contabilizan tres niveles de fallo frente al 0\% garantizado por los BDI clásicos: (1)~\emph{sintaxis} (errores de formato y recuperaciones \texttt{airetry!}), (2)~\emph{reglas del entorno} (alucinaciones de acciones ilegales o propuestas diplomáticas inválidas interceptadas por el guardrail con fallback conservador \texttt{MANTENER}/\texttt{REFUSE}) y (3)~\emph{veracidad/coherencia estratégica} (ataques legalmente válidos pero suicidas con utilidad equivalente $U_{\text{BDI}} < 0$ y traiciones no planificadas).
+\end{itemize}
+
+\subsection{Evaluación cuantitativa pareada y análisis cualitativo}
+Para comparar de forma controlada el agente LLM frente a los modelos formales (\texttt{src/hito4/experimentos\_hito4.jl}), se ejecutó una demostración cualitativa trazada (semilla 7) y un lote pareado de $N = 20$ partidas (semillas $1 \dots 20$, rotación cíclica de asientos, horizonte acotado $T = 6$ turnos, modelo local \texttt{llama3.2} 3.2B Q4\_K\_M sobre CPU) enfrentando \texttt{LLM + Coop + Renc} contra el control formal \texttt{Oport + Coop + Renc}. La Tabla~\ref{tab:hito4} y la Figura~\ref{fig:hito4} sintetizan los hallazgos.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Escenario ($N=20, T=6$)} & \textbf{Perfil} & \textbf{Victorias} & \textbf{Superv.\ (t)} & \textbf{Utilidad} & \textbf{Traic./p} & \textbf{FIPA (Acep.\ / Fid.)} \\
+\midrule
+\texttt{H4\_LLM\_Mixto}   & \texttt{:llm\_react}   & \textbf{10.0\%} & 6.00 & 7.84  & 0.10 & 31.5\% / 95.1\% \\
+                          & \texttt{:cooperativo}  & 40.0\%          & 5.35 & 18.61 & 0.00 & (P=6.50, A=2.05) \\
+                          & \texttt{:rencoroso}    & 50.0\%          & 5.95 & 23.98 & 0.00 & \\
+\midrule
+\texttt{H4\_BDI\_Control} & \texttt{:oportunista}  & \textbf{40.0\%} & 5.15 & 22.99 & 0.40 & 33.3\% / 81.0\% \\
+                          & \texttt{:cooperativo}  & 30.0\%          & 5.45 & 22.61 & 0.00 & (P=6.30, A=2.10) \\
+                          & \texttt{:rencoroso}    & 30.0\%          & 5.60 & 31.35 & 0.00 & \\
+\bottomrule
+\end{tabular}
+\caption{Comparativa cuantitativa pareada entre el agente LLM ReAct (\texttt{llama3.2}) y el control BDI formal bajo las mismas 20 semillas y horizonte acotado ($T=6$).}
+\label{tab:hito4}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{../results/fig5_evaluacion_llm_react.png}
+\caption{Evaluación del Hito~4: tasa de victoria y supervivencia media en el experimento pareado (Panel~A) y auditoría de fallos y alucinaciones del agente LLM frente a las garantías formales BDI (Panel~B).}
+\label{fig:hito4}
+\end{figure}
+
+El análisis conjunto de la telemetría (371 llamadas al LLM, 91.060 tokens, \textbf{159.4 s/partida} frente a $<0.001$ s/partida del motor BDI) y de la traza cualitativa (\texttt{results/traza\_cualitativa\_hito4.txt}) confirma empíricamente las tesis centrales del Tema~6:
+\begin{enumerate}[nosep]
+    \item \textbf{Eficacia y límites de \texttt{airetry!} (Nivel 1):} en el 87.1\% de las decisiones FIPA (61/70), el modelo pequeño incumplió el formato en el primer intento, pero \texttt{airetry!} recuperó el 100\% de los casos (\texttt{fallbacks\_fipa} $= 0$), permitiendo cerrar una media de 2.05 pactos/partida con conservación exacta del protocolo.
+    \item \textbf{Alucinaciones de reglas interceptadas por el guardrail (Nivel 2):} en el \textbf{39.2\%} de los turnos de acción (47/120), el LLM emitió ataques sintácticamente bien formados pero ilegales. En la traza de la semilla 7 (turnos 1 y 4), actuando como \texttt{Ag.2}, invirtió repetidamente origen y destino (\texttt{ATACAR(1, 2)}, intentando atacarse a sí mismo desde la base rival). El guardrail impidió corromper el entorno aplicando el fallback conservador \texttt{MANTENER}, lo que explica la paradoja de su alta supervivencia (6.0t) acompañada de baja tasa de victoria (10.0\%) y baja utilidad (7.84 vs.\ 22.99): la pasividad forzada acumula tropas defensivas en la base pero cede los nodos neutrales estratégicos (4--6) a los rivales BDI.
+    \item \textbf{Formato válido $\neq$ veracidad estratégica (Nivel 3):} el modelo generó razonamientos fluidos que contradecían su propia \texttt{Observation} inmediata (p.\ ej., justificar una agresión contra \texttt{Ag.1} por \emph{``confianza baja''} cuando la observación de la línea anterior indicaba \texttt{conf=0.8}), ejecutó 2 ataques legalmente válidos pero estratégicamente suicidas ($U_{\text{BDI}} < 0$, 13.3\% de sus ataques, semilla 9) y rompió 2 pactos activos (semillas 14 y 19). Ninguno de estos fallos semánticos puede ser detectado por \texttt{airetry!}, lo que respalda las arquitecturas híbridas neuro-simbólicas propuestas en SVRAI: delegar al LLM deliberación de alto nivel mientras un núcleo formal BDI/utilidad garantiza restricciones duras y coherencia cuantitativa.
+\end{enumerate}
+
 \section{Conclusiones y Trabajo Futuro}
 
-Los experimentos realizados sobre \emph{Micro-Risk} demuestran cómo fenómenos globales complejos emergen de reglas locales simples cuando se acoplan arquitecturas BDI, comunicación FIPA-ACL y mecanismos de reputación:
+Los experimentos realizados sobre \emph{Micro-Risk} demuestran cómo fenómenos globales complejos emergen de reglas locales simples cuando se acoplan arquitecturas BDI, comunicación FIPA-ACL y mecanismos de reputación, así como las fronteras prácticas de los agentes basados en LLM:
 \begin{enumerate}[nosep]
     \item \textbf{La comunicación transforma el equilibrio estratégico:} un agente racional sin protocolo de coaliciones (\texttt{:utilidad}) pierde de forma sistemática ($\approx 14\%$) frente a agentes con idéntica utilidad capaces de negociar pactos 2v1.
     \item \textbf{La arquitectura óptima depende del entorno social:} en ecosistemas hostiles sin cooperación posible (\texttt{B1}--\texttt{B3}), la agresividad reactiva domina sobre la deliberación prudente; en cambio, la memoria defensiva del \texttt{:rencoroso} corrige parcialmente esa desventaja y castiga severamente la traición en entornos diplomáticos (\texttt{M3}).
     \item \textbf{La reputación penaliza la miopía táctica:} en partidas repetidas con memoria, contener la tentación de romper acuerdos a corto plazo maximiza tanto la supervivencia como las victorias a largo plazo, reproduciendo los principios del Dilema del Prisionero Iterado.
+    \item \textbf{LLM ReAct frente a garantías formales BDI (Hito 4):} el agente basado en LLM (\texttt{PromptingTools.jl}) es capaz de usar herramientas y negociar mediante \texttt{airetry!} (87.1\% de recuperaciones exitosas), pero su rendimiento cae al 10.0\% de victorias (vs.\ 40.0\% del BDI formal), sufre un 39.2\% de alucinaciones ilegales por turno y un 13.3\% de ataques con utilidad negativa con un sobrecoste temporal $>10^5\times$. Esto valida la tesis del Tema~6: los LLMs no sustituyen a las arquitecturas simbólicas, sino que requieren capas formales de verificación y control.
 \end{enumerate}
 
-Como \textbf{limitaciones y trabajo futuro}, el entorno actual asume observabilidad completa del tablero y pactos de duración fija ($t+2$). Dos extensiones naturales consisten en: (a) incorporar la extensión opcional del \textbf{Hito 4}, sustituyendo un agente BDI por un agente ReAct basado en LLM mediante \texttt{PromptingTools.jl} para evaluar su coherencia diplomática y tasa de alucinaciones frente a los perfiles formales; y (b) ampliar el grafo a $N \ge 4$ agentes para analizar el reparto justo del valor de las coaliciones mediante el \emph{Valor de Shapley} visto en la Clase 5.
+Como \textbf{limitaciones y trabajo futuro}, el entorno actual asume observabilidad completa del tablero y pactos de duración fija ($t+2$). Dos extensiones naturales consisten en: (a) evaluar el módulo del Hito~4 sobre modelos de mayor escala con razonamiento interno (\emph{thinking}) bajo una arquitectura híbrida en la que el LLM decida la estrategia diplomática mientras el núcleo BDI ejecute la selección táctica de combates; y (b) ampliar el grafo a $N \ge 4$ agentes para analizar el reparto justo del valor de las coaliciones mediante el \emph{Valor de Shapley} visto en la Clase 5.
 
 \begin{thebibliography}{9}
 \bibitem{rao1995}
@@ -302,18 +351,23 @@ Foundation for Intelligent Physical Agents (FIPA), \emph{FIPA ACL Message Struct
 \bibitem{nash1950}
 J.~Nash, ``Equilibrium points in $n$-person games'', \emph{Proceedings of the National Academy of Sciences}, vol.~36, n.\textsuperscript{o}~1, pp.~48--49, 1950.
 
+\bibitem{yao2023}
+S.~Yao, J.~Zhao, D.~Yu, N.~Du, I.~Shafran, K.~Narasimhan y Y.~Cao, ``ReAct: Synergizing Reasoning and Acting in Language Models'', \emph{Proc.\ International Conference on Learning Representations (ICLR)}, 2023.
+
 \bibitem{svrai2026}
 F.~Sancho Caparrini, \emph{Material docente de Síntesis, Verificación y Razonamiento de Agentes Inteligentes (SVRAI 2026--27)}, Dpto.\ de Ciencias de la Computación e Inteligencia Artificial, Universidad de Sevilla. \url{https://www.cs.us.es/~fsancho/Cursos/SVRAI2627/}
 \end{thebibliography}
 
 \appendix
 \section*{Apéndice: Reproducibilidad de Experimentos}
-El repositorio completo solo requiere Julia ($\ge 1.10$, probado en Julia 1.13.1) sin paquetes externos:
+Los Hitos 1--3 solo requieren Julia ($\ge 1.10$, probado en Julia 1.13.1) sin paquetes externos; el Hito 4 utiliza un entorno aislado en \texttt{src/hito4/Project.toml} con \texttt{PromptingTools.jl} y un servidor OpenAI-compatible (por defecto Ollama local con \texttt{llama3.2}, configurable mediante \texttt{LLM\_URL}, \texttt{LLM\_MODEL} y \texttt{LLM\_API\_KEY}):
 \begin{verbatim}
-julia src/hito1/microRisk_hito1.jl       # Hito 1: MVP y torneo base (300 partidas)
-julia src/hito2/simulacion_hito2.jl      # Hito 2: traza semilla 7 y torneo mixto BDI
-julia src/hito3/experimentos_hito3.jl    # Hito 3: 9.800 partidas -> CSVs en results/
-julia src/hito3/generar_graficas.jl      # Hito 3: genera fig1..fig4 (.svg) en results/
+julia src/hito1/microRisk_hito1.jl                        # Hito 1: MVP y torneo base (300 p.)
+julia src/hito2/simulacion_hito2.jl                       # Hito 2: traza semilla 7 y torneo BDI
+julia src/hito3/experimentos_hito3.jl                     # Hito 3: 9.800 partidas -> CSVs
+julia src/hito3/generar_graficas.jl                       # Hito 3: fig1..fig4 (.svg)
+julia --project=src/hito4 src/hito4/experimentos_hito4.jl # Hito 4: traza + 20 partidas LLM
+julia src/hito4/generar_grafica_hito4.jl                  # Hito 4: fig5 (.svg)
 \end{verbatim}
 
 \end{document}
