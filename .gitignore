@@ -3,5 +3,7 @@
 *.tmp
 results/*.csv
 results/*.png
+.env
+src/hito4/.env
 .DS_Store
 Thumbs.db
