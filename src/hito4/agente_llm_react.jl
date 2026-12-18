@@ -1,32 +1,13 @@
-# ==============================================================================
-# HITO 4: AGENTE ReAct BASADO EN LLM CON PromptingTools.jl (SVRAI Tema 6)
-# ==============================================================================
-# Implementa un agente deliberativo ReAct (Thought -> Action -> Observation ->
-# Respuesta final) para Micro-Risk siguiendo exactamente la metodología de la
-# Clase 6 de SVRAI (`clase6.jl`):
-#   - Bucle ReAct manual con `PromptingTools.aigenerate` y `CustomOpenAISchema`
-#   - Registro explícito de herramientas Julia (interfaz sensor-actuador con
-#     punto de control: el LLM pide la acción, el código valida y ejecuta)
-#   - Recuperación automática de formato mediante `AIGenerate` + `run!` +
-#     `airetry!` + `last_output` (PromptingTools.Experimental.AgentTools)
-#   - Auditoría cuantitativa de errores de formato, alucinaciones de acciones
-#     ilegales, fallbacks conservadores y coherencia diplomática frente a BDI.
-#
-# Configuración por variables de entorno (Ollama local por defecto, o cualquier
-# servidor OpenAI-compatible indicando URL, modelo y clave API):
-#   - LLM_URL      : URL OpenAI-compatible (default: http://localhost:11434/v1)
-#   - LLM_MODEL    : modelo a usar (default: "llama3.2")
-#   - LLM_API_KEY  : clave API opcional (default: "ollama")
-# ==============================================================================
+# Agente ReAct basado en LLM con PromptingTools.jl (Hito 4).
 
 using PromptingTools
 const PT = PromptingTools
 using PromptingTools.Experimental.AgentTools: AIGenerate, run!, airetry!, last_output, last_message
 using Printf
 
-# ------------------------------------------------------------------------------
-# 1. CONFIGURACIÓN DEL SERVIDOR LLM (Ollama local / API OpenAI-compatible)
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 1. CONFIGURACIÓN DEL SERVIDOR LLM
+# ==============================================================================
 
 function cargar_env_opcional!(ruta::AbstractString)
     isfile(ruta) || return
@@ -88,31 +69,28 @@ function kwargs_promptingtools(cfg::ConfigLLM)
     )
 end
 
-# ------------------------------------------------------------------------------
-# 2. TELEMETRÍA Y AUDITORÍA DE ALUCINACIONES (TEMA 6 SEC. 3.1)
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 2. MÉTRICAS Y TELEMETRÍA DEL AGENTE LLM
+# ==============================================================================
 
 mutable struct MetricasLLM
     llamadas_llm::Int
     tiempo_total_s::Float64
     tokens_totales::Int
-    # Fase 3: bucle ReAct de acción
     turnos_accion::Int
     pasos_react_totales::Int
     herramientas_invocadas::Dict{String, Int}
     herramientas_inexistentes::Int
     errores_formato_react::Int
     alucinaciones_accion_ilegal::Int
-    ataques_utilidad_negativa::Int          # Nivel 3 (Tema 6): formato+reglas OK, pero ataque suicida (u_BDI < 0)
+    ataques_utilidad_negativa::Int
     fallbacks_accion::Int
     decisiones_atacar::Int
     decisiones_mantener::Int
-    # Fase 2: negociación FIPA con airetry!
     decisiones_diplomaticas::Int
     errores_formato_fipa_recuperados::Int
     fallbacks_fipa::Int
     alucinaciones_diplomaticas::Int
-    # Trazas cualitativas
     trazas::Vector{String}
 end
 
@@ -145,12 +123,9 @@ function crear_agente_llm(id::Int)
     return AgenteBDI(id, :llm_react, creencias, [:control_territorial, :supervivencia], nothing, MensajeFIPA[])
 end
 
-# ------------------------------------------------------------------------------
-# 3. HERRAMIENTAS DEL ENTORNO MICRO-RISK (INTERFAZ SENSOR-ACTUADOR)
-# ------------------------------------------------------------------------------
-# Cada herramienta recibe un String y devuelve un String (Observation), tal como
-# en `clase6.jl` y `c7-ReActSimple.jl`. Son puramente de lectura: el LLM nunca
-# muta el estado del juego directamente.
+# ==============================================================================
+# 3. HERRAMIENTAS DE CONSULTA DEL ENTORNO
+# ==============================================================================
 
 function resumen_mapa_texto(ag::AgenteBDI, mapa::Dict{Int, Territorio})
     lineas = String[]
@@ -235,12 +210,11 @@ function construir_herramientas_micro_risk(ag::AgenteBDI, agentes::Vector{Agente
     )
 end
 
-# ------------------------------------------------------------------------------
-# 4. PARSERS DE SALIDA ReAct Y FIPA (EXPRESIONES REGULARES)
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 4. PARSERS DE SALIDA ReAct Y FIPA
+# ==============================================================================
 
 function extraer_accion_react(texto::AbstractString)
-    # Acepta Action: herramienta("arg") o Action: herramienta[arg] o Action: herramienta(arg)
     m = match(r"Action:\s*([A-Za-z_]\w*)\s*\(\s*[\"']?(.*?)[\"']?\s*\)", texto)
     if m !== nothing
         return (nombre = String(m.captures[1]), argumento = String(strip(m.captures[2])))
@@ -268,9 +242,9 @@ function parsear_decision_combate(texto::AbstractString)
     return nothing
 end
 
-# ------------------------------------------------------------------------------
-# 5. BUCLE ReAct MANUAL PARA FASE 3 (ACCIÓN) — PATRÓN `clase6.jl` PARTE A
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 5. BUCLE ReAct PARA FASE 3 (ACCIÓN)
+# ==============================================================================
 
 const PROMPT_SISTEMA_REACT = """
 Eres un agente ReAct en Micro-Risk (6 nodos, 3 jugadores).
@@ -309,7 +283,6 @@ function decidir_accion_llm_react!(
     met.turnos_accion += 1
     herramientas = construir_herramientas_micro_risk(ag, agentes, mapa, turno)
 
-    # Percepción compacta del turno (sin duplicar toda la salida de las herramientas)
     nodos_propios = sort!([id for (id, t) in mapa if t.dueno == ag.id])
     propios_str = join(["N$id($(mapa[id].tropas)tr)" for id in nodos_propios], ", ")
     ops_str = join(["($o,$d)" for (o, d) in sort(opciones)], ", ")
@@ -345,12 +318,10 @@ function decidir_accion_llm_react!(
         push!(traza_turno, "  Paso $paso ($(round(dt, digits=1))s): " * replace(texto, "\n" => " | "))
         verbose && println("   [ReAct T$turno P$paso] " * replace(texto, "\n" => " | "))
 
-        # 1) ¿Emitió una decisión final?
         final_txt = extraer_respuesta_final_react(texto)
         dec = final_txt !== nothing ? parsear_decision_combate(final_txt) : nothing
         accion_tmp = extraer_accion_react(texto)
         if dec === nothing && accion_tmp !== nothing && uppercase(accion_tmp.nombre) in ("ATACAR", "MANTENER")
-            # Desviación de formato típica en modelos pequeños: usó Action: ATACAR(...) en lugar de Respuesta final:
             met.errores_formato_react += 1
             if paso == cfg.max_pasos_react
                 dec = parsear_decision_combate(texto)
@@ -377,7 +348,6 @@ function decidir_accion_llm_react!(
                 push!(met.trazas, join(traza_turno, "\n"))
                 return 0.0
             else
-                # PUNTO DE CONTROL (Tema 6 Sec. 2.3): verificar legalidad estricta
                 if (o, d) in opciones
                     ag.intencion_ataque = (o, d)
                     met.decisiones_atacar += 1
@@ -390,7 +360,6 @@ function decidir_accion_llm_react!(
                     push!(met.trazas, join(traza_turno, "\n"))
                     return u_eq
                 else
-                    # ALUCINACIÓN DE ACCIÓN ILEGAL
                     met.alucinaciones_accion_ilegal += 1
                     obs = "ERROR: ATACAR($o, $d) es ILEGAL. Ataques legales válidos: $(join(["($a,$b)" for (a,b) in sort(opciones)], ", ")) o MANTENER."
                     push!(traza_turno, "  !! ALUCINACION_ILEGAL: ATACAR($o, $d)")
@@ -402,7 +371,6 @@ function decidir_accion_llm_react!(
             end
         end
 
-        # 2) ¿Invocó una herramienta ReAct?
         accion = extraer_accion_react(texto)
         push!(conversacion, PT.AIMessage(texto))
         if accion === nothing
@@ -432,7 +400,6 @@ function decidir_accion_llm_react!(
         push!(conversacion, PT.UserMessage("Observation: $obs$aviso_final"))
     end
 
-    # Fallback conservador (Tema 6 / Clase 7): si agota pasos sin decisión legal -> MANTENER
     met.fallbacks_accion += 1
     ag.intencion_ataque = nothing
     met.decisiones_mantener += 1
@@ -441,12 +408,9 @@ function decidir_accion_llm_react!(
     return 0.0
 end
 
-# ------------------------------------------------------------------------------
-# 6. NEGOCIACIÓN FIPA-ACL CON `airetry!` — PATRÓN `clase6.jl` PARTE B
-# ------------------------------------------------------------------------------
-# Demuestra el mecanismo oficial `AIGenerate` + `run!` + `airetry!` + `last_output`
-# de PromptingTools.Experimental.AgentTools para garantizar formato FIPA estricto
-# (y evidenciar que formato válido no impide incoherencia estratégica posterior).
+# ==============================================================================
+# 6. NEGOCIACIÓN FIPA CON airetry!
+# ==============================================================================
 
 function responder_propose_llm!(
     receptor::AgenteBDI,
@@ -609,7 +573,6 @@ function proponer_pacto_llm!(
     if m_conj !== nothing
         rec = parse(Int, m_conj.captures[1])
         obj = parse(Int, m_conj.captures[2])
-        # Validación formal: receptor y objetivo deben ser agentes vivos distintos entre sí y de ag.id
         if rec in vivos && obj in vivos && rec != obj
             push!(met.trazas, "[Turno $turno | FIPA Propuesta Ag.$(ag.id)] PROPOSE(Ag.$rec, ATAQUE_CONJUNTO, Ag.$obj)")
             return MensajeFIPA(ag.id, rec, :propose, :ataque_conjunto, obj, turno)

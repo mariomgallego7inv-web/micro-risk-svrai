@@ -3,7 +3,7 @@
 # ==============================================================================
 # Ejecuta escenarios homogéneos, mixtos BDI, invasión (Dilema del Prisionero),
 # comparativas contra líneas base y análisis de sensibilidad de la traición.
-# Solo emplea librerías estándar de Julia (Random, Statistics, Printf).
+
 
 using Random
 using Statistics

@@ -1,22 +1,4 @@
-# ==============================================================================
-# HITO 4: SIMULACIÓN, DEMOSTRACIÓN CUALITATIVA Y EVALUACIÓN CUANTITATIVA (LLM ReAct)
-# ==============================================================================
-# Integra el agente ReAct basado en LLM (`PromptingTools.jl`) dentro del motor
-# de 3 fases de Micro-Risk sin alterar los archivos de los Hitos 1-3.
-#
-# Ejecuta:
-#   1) Demostración cualitativa trazada (semilla 7, escenario mixto con LLM)
-#      -> results/traza_cualitativa_hito4.txt
-#   2) Experimento cuantitativo pareado (N=20 partidas por defecto, semillas 1..N,
-#      rotación cíclica de asientos, horizonte acotado T=12):
-#        - Tratamiento: [:llm_react, :cooperativo, :rencoroso]
-#        - Control BDI: [:oportunista, :cooperativo, :rencoroso]
-#      -> results/hito4_comparativa_cuantitativa.csv
-#      -> results/hito4_telemetria_llm.csv
-#
-# Uso:
-#   julia --project=src/hito4 src/hito4/experimentos_hito4.jl
-# ==============================================================================
+# Simulación y evaluación del agente LLM ReAct frente a agentes BDI (Hito 4).
 
 using Random
 using Statistics
@@ -31,9 +13,9 @@ include(joinpath(HITO2_DIR, "comunicacion_fipa.jl"))
 include(joinpath(HITO2_DIR, "roles_utilidad.jl"))
 include(joinpath(@__DIR__, "agente_llm_react.jl"))
 
-# ------------------------------------------------------------------------------
-# 1. EXTENSIÓN DE NEGOCIACIÓN FIPA PARA `:llm_react` (CON SERVICIO DE INBOX REAL)
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 1. NEGOCIACIÓN FIPA CON AGENTE LLM
+# ==============================================================================
 
 function atender_mensaje_hito4!(
     receptor::AgenteBDI,
@@ -127,7 +109,6 @@ function fase_negociacion_hito4!(
             continue
         end
 
-        # Lógica estándar Hito 2 para agentes BDI formales
         candidatos = [otro for otro in agentes if otro.id != ag.id && esta_vivo(otro.id, mapa)]
         for otro in shuffle(rng, candidatos)
             conf = ag.creencias.confianza[otro.id]
@@ -161,9 +142,9 @@ function fase_negociacion_hito4!(
     end
 end
 
-# ------------------------------------------------------------------------------
-# 2. MOTOR DE SIMULACIÓN HITO 4 (3 FASES CON AGENTE LLM ReAct)
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 2. MOTOR DE SIMULACIÓN POR TURNOS
+# ==============================================================================
 
 function simular_partida_hito4(
     perfiles::Vector{Symbol};
@@ -269,9 +250,9 @@ function simular_partida_hito4(
     return metricas, met_llm
 end
 
-# ------------------------------------------------------------------------------
-# 3. EVALUACIÓN CUALITATIVA Y BATERÍA CUANTITATIVA PAREADA (N=20)
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 3. EVALUACIÓN CUALITATIVA Y TORNEO PAREADO
+# ==============================================================================
 
 function ejecutar_experimento_hito4(; n_partidas::Int=20, max_ticks::Int=6, cfg::ConfigLLM=configuracion_llm_defecto())
     mkpath(RESULTS_DIR)
@@ -284,9 +265,7 @@ function ejecutar_experimento_hito4(; n_partidas::Int=20, max_ticks::Int=6, cfg:
     println("Experimento : N=$n_partidas partidas pareadas (horizonte acotado T=$max_ticks turnos)")
     println("==========================================================================\n")
 
-    # --------------------------------------------------------------------------
-    # A) EVALUACIÓN CUALITATIVA TRAZADA (Semilla 7: Ag.1 Coop, Ag.2 LLM, Ag.3 Renc)
-    # --------------------------------------------------------------------------
+    # Demostración cualitativa (Semilla 7)
     println(">>> 1/2: Ejecutando demostración cualitativa trazada (Semilla=7, T=$max_ticks)...")
     t_demo = time()
     m_demo, llm_demo = simular_partida_hito4(
@@ -320,9 +299,7 @@ function ejecutar_experimento_hito4(; n_partidas::Int=20, max_ticks::Int=6, cfg:
     end
     println("\nTraza cualitativa guardada en: $ruta_traza ($(dt_demo) s)\n")
 
-    # --------------------------------------------------------------------------
-    # B) EVALUACIÓN CUANTITATIVA PAREADA (N partidas, semillas 1..N)
-    # --------------------------------------------------------------------------
+    # Evaluación cuantitativa pareada (N partidas)
     escenarios = [
         ("H4_LLM_Mixto", [:llm_react, :cooperativo, :rencoroso], true),
         ("H4_BDI_Control", [:oportunista, :cooperativo, :rencoroso], false),

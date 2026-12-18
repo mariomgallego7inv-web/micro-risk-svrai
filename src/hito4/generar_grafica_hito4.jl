@@ -1,10 +1,4 @@
-# ==============================================================================
-# HITO 4: GENERACIÓN DE GRÁFICA COMPARATIVA LLM ReAct vs BDI (SVG EN JULIA PURO)
-# ==============================================================================
-# Lee `results/hito4_comparativa_cuantitativa.csv` y
-# `results/hito4_telemetria_llm.csv` y genera `results/fig5_evaluacion_llm_react.svg`
-# con atributos inline 100% portables (mismo estilo visual que las figuras 1-4).
-# ==============================================================================
+# Generación de la gráfica comparativa del Hito 4 (SVG).
 
 using Printf
 
@@ -12,10 +6,10 @@ const RESULTS_DIR = normpath(joinpath(@__DIR__, "..", "..", "results"))
 const FONT_FAM = "Arial, Helvetica, sans-serif"
 
 const COLORES_H4 = Dict(
-    "llm_react"   => "#0EA5E9",   # Azul cielo brillante para LLM ReAct
-    "oportunista" => "#DC2626",   # Rojo
-    "cooperativo" => "#2563EB",   # Azul
-    "rencoroso"   => "#D97706",   # Ámbar
+    "llm_react"   => "#0EA5E9",
+    "oportunista" => "#DC2626",
+    "cooperativo" => "#2563EB",
+    "rencoroso"   => "#D97706",
 )
 
 const ETIQUETAS_H4 = Dict(
@@ -70,7 +64,7 @@ function generar_fig5()
     n_partidas = parse(Int, comp[1]["n_partidas"])
     max_ticks  = parse(Int, comp[1]["max_ticks"])
 
-    # Agregación de telemetría LLM
+    # Agregación de telemetría
     tot_llamadas    = sum(parse(Int, r["llamadas_llm"]) for r in tel)
     tot_turnos_acc  = sum(parse(Int, r["turnos_accion"]) for r in tel)
     tot_pasos_react = sum(parse(Int, r["pasos_react"]) for r in tel)
@@ -87,7 +81,6 @@ function generar_fig5()
     tot_traic_llm   = sum(parse(Int, r["traiciones_llm"]) for r in tel)
     tot_t_s         = sum(parse(Float64, r["tiempo_s"]) for r in tel)
 
-    # Tasas porcentuales de fiabilidad/fallo LLM (BDI formal = 0.0% por construcción)
     pct_err_fmt_react = tot_pasos_react > 0 ? (tot_err_fmt / tot_pasos_react) * 100.0 : 0.0
     pct_aluc_ilegal   = tot_turnos_acc > 0 ? (tot_aluc_ilegal / tot_turnos_acc) * 100.0 : 0.0
     pct_ataq_uneg     = tot_dec_atacar > 0 ? (tot_ataq_uneg / tot_dec_atacar) * 100.0 : 0.0
@@ -100,9 +93,7 @@ function generar_fig5()
         "Hito 4: Evaluación del Agente LLM ReAct (PromptingTools.jl) frente a BDI Formales",
         "Experimento pareado (N=$n_partidas partidas, semillas 1..$n_partidas, horizonte acotado T=$max_ticks turnos, rotación cíclica)"))
 
-    # --------------------------------------------------------------------------
-    # Panel A: Tasa de victoria (%) pareada — LLM+Coop+Renc vs Oport+Coop+Renc
-    # --------------------------------------------------------------------------
+    # Panel A: Tasa de victoria (%) pareada
     x0, y0, pw, ph = 75.0, 96.0, 430.0, 275.0
     println(io, """  <text x="$(x0 + pw/2)" y="79" text-anchor="middle" font-family="$FONT_FAM" font-size="13.5" font-weight="bold" fill="#1E293B">A) Tasa de victoria (%) en escenario mixto pareado</text>""")
 
@@ -153,9 +144,7 @@ function generar_fig5()
         lx += 108
     end
 
-    # --------------------------------------------------------------------------
-    # Panel B: Auditoría de Fiabilidad y Garantías Formales (LLM ReAct vs BDI=0%)
-    # --------------------------------------------------------------------------
+    # Panel B: Auditoría de fallos y alucinaciones
     x1, y1, pw1, ph1 = 585.0, 96.0, 455.0, 275.0
     println(io, """  <text x="$(x1 + pw1/2)" y="79" text-anchor="middle" font-family="$FONT_FAM" font-size="13.5" font-weight="bold" fill="#1E293B">B) Auditoría de fallos y alucinaciones del LLM (BDI formal = 0%)</text>""")
 

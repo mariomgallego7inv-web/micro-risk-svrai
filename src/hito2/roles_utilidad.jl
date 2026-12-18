@@ -1,6 +1,5 @@
 # Utilidad BDI, roles estratégicos (:cooperativo, :oportunista, :rencoroso),
 # gestión de deseos y actualización de confianza T_ij.
-# src/hito2/roles_utilidad.jl
 
 function acciones_posibles(ag::AgenteBDI, mapa::Dict{Int, Territorio})
     acciones = Tuple{Int, Int}[]
@@ -50,6 +49,7 @@ function calcular_utilidad_bdi(ag::AgenteBDI, orig::Territorio, dest::Territorio
     ventaja_militar = (t_atacantes - t_defensoras) * 2.0
     bonus_nodo = dest.valor_estrategico * 3.0 + (victima_id == 0 ? 2.0 : 0.0)
 
+    # Calcula la amenaza de los vecinos
     peso_riesgo_base = en_supervivencia ? 0.60 : 0.50
     amenaza_vecinos = 0.0
     for id_vec in ADYACENCIA[orig.id]
