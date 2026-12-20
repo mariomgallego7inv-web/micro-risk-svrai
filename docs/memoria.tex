@@ -103,7 +103,7 @@ Siguiendo un desarrollo incremental, el proyecto se organizó en cuatro hitos: \
 \section{Formalización del Entorno de Simulación (\emph{Micro-Risk})}
 
 \subsection{Justificación de la abstracción y del lenguaje}
-Para centrar el esfuerzo en la arquitectura deliberativa y los protocolos de interacción ---evitando invertir semanas en un motor gráfico o un tablero complejo--- el mapa de \emph{Risk} se abstrae como un grafo discreto, estático y simétrico de 6 nodos. La implementación se ha realizado íntegramente en \textbf{Julia puro} apoyado únicamente en las librerías estándar (\texttt{Random}, \texttt{Statistics}, \texttt{Printf}), siguiendo el enfoque didáctico de las librerías de la asignatura (\texttt{c2-arquitecturas.jl} y \texttt{c4-comunicacion.jl})~\cite{svrai2026}. Esta decisión garantiza portabilidad inmediata, reproducibilidad determinista mediante semillas (\texttt{MersenneTwister}) y ejecución de casi 10.000 simulaciones en menos de dos segundos.
+Para centrar el esfuerzo en la arquitectura deliberativa y los protocolos de interacción ---evitando invertir semanas en un motor gráfico o un tablero complejo--- el mapa de \emph{Risk} se abstrae como un grafo discreto, estático y simétrico de 6 nodos. La implementación se ha realizado íntegramente en \textbf{Julia} apoyado únicamente en las librerías estándar (\texttt{Random}, \texttt{Statistics}, \texttt{Printf}). Esta decisión garantiza portabilidad inmediata, reproducibilidad determinista mediante semillas (\texttt{MersenneTwister}) y ejecución de casi 10.000 simulaciones en menos de dos segundos.
 
 \subsection{Topología del grafo y dinámica por turnos}
 El grafo $G = (V, E)$ consta de $V = \{1, \dots, 6\}$ con topología octaédrica regular de grado 4 (Figura~\ref{fig:grafo}: cada nodo tiene exactamente 4 vecinos y un único nodo opuesto no adyacente), asegurando simetría posicional estricta para los tres agentes:
@@ -124,10 +124,10 @@ El grafo $G = (V, E)$ consta de $V = \{1, \dots, 6\}$ con topología octaédrica
     \node[base] (n1) at (90:2.35) {1};
     \node[base] (n2) at (210:2.35) {2};
     \node[base] (n3) at (330:2.35) {3};
-    % Neutrales (triángulo interior rotado 60 grados)
-    \node[neut] (n4) at (150:1.15) {4};
-    \node[neut] (n5) at (270:1.15) {5};
-    \node[neut] (n6) at (30:1.15) {6};
+    % Neutrales (triángulo interior rotado 60 grados, radio 0.72 para que no solape las aristas exteriores)
+    \node[neut] (n4) at (150:0.72) {4};
+    \node[neut] (n5) at (270:0.72) {5};
+    \node[neut] (n6) at (30:0.72) {6};
 
     % Aristas exactas de ADYACENCIA (octaedro: 1-5, 2-6, 3-4 no conectados)
     \draw[edge] (n1) -- (n2) -- (n3) -- (n1);
@@ -140,10 +140,10 @@ El grafo $G = (V, E)$ consta de $V = \{1, \dots, 6\}$ con topología octaédrica
     \node[font=\scriptsize,blue!70!black,above=1mm of n1] {Base Ag.1 ($5$ tr, $w=1$)};
     \node[font=\scriptsize,blue!70!black,below left=0.5mm of n2] {Base Ag.2 ($5$ tr, $w=1$)};
     \node[font=\scriptsize,blue!70!black,below right=0.5mm of n3] {Base Ag.3 ($5$ tr, $w=1$)};
-    \node[font=\scriptsize,orange!80!black] at (4.5,0.6) {\textbf{Nodos 4, 5, 6:} neutrales};
-    \node[font=\scriptsize,orange!80!black] at (4.5,0.15) {($2$ tropas, valor $w=2.0$)};
-    \node[font=\scriptsize,black!70] at (4.5,-0.55) {Grado regular $d(v)=4$};
-    \node[font=\scriptsize,black!70] at (4.5,-1.0) {No adyacentes: $(1,5),(2,6),(3,4)$};
+    \node[font=\scriptsize,orange!80!black,anchor=west] at (3.25,1.05) {\textbf{Nodos 4, 5, 6:} neutrales};
+    \node[font=\scriptsize,orange!80!black,anchor=west] at (3.25,0.65) {($2$ tropas, valor $w=2.0$)};
+    \node[font=\scriptsize,black!70,anchor=west] at (3.25,0.05) {Grado regular $d(v)=4$};
+    \node[font=\scriptsize,black!70,anchor=west] at (3.25,-0.35) {No adyacentes: $(1,5),(2,6),(3,4)$};
 \end{tikzpicture}
 \caption{Grafo simétrico de 6 nodos de Micro-Risk (\texttt{ADYACENCIA}). La simetría octaédrica garantiza idénticas condiciones iniciales para los tres agentes.}
 \label{fig:grafo}
@@ -182,7 +182,7 @@ Para cada ataque legal $a = (u \to v)$, la función de utilidad \texttt{calcular
 donde $B_{\text{nodo}}(v) = 3 w_v + 2 \cdot \mathbb{I}[d_v = 0]$ prima la conquista de nodos de alto valor y territorios neutrales; el factor de riesgo fronterizo es $\rho_{ik} = 0.15$ si existe pacto con $d_k$ y $\rho_{ik} = 0.60$ (en \texttt{:supervivencia}) o $0.50$ (en \texttt{:control\_territorial}) si no existe pacto. El agente solo ejecuta el mejor ataque si $U_i(a^*) > \tau$, con umbral $\tau = 2.0$ en modo \texttt{:supervivencia} y $\tau = 1.5$ en modo \texttt{:control\_territorial}.
 
 \subsection{Protocolo de comunicación FIPA-ACL sin memoria compartida}
-Siguiendo los principios del Tema 4, el estándar FIPA-ACL~\cite{fipa2002} y \texttt{c4-comunicacion.jl}~\cite{svrai2026}, los agentes \textbf{no consultan ni modifican directamente las creencias privadas de otros agentes}. Toda negociación ocurre en \texttt{src/hito2/comunicacion\_fipa.jl} mediante estructuras inmutables \texttt{MensajeFIPA} depositadas en las bandejas locales (\texttt{inbox}) y atendidas por \textbf{despacho múltiple} sobre la performativa (\texttt{atender\_mensaje!(ag, ::Val\{acto\}, ...)}):
+Los agentes \textbf{no consultan ni modifican directamente las creencias privadas de otros agentes}. Toda negociación ocurre en \texttt{src/hito2/comunicacion\_fipa.jl} mediante estructuras inmutables \texttt{MensajeFIPA} depositadas en las bandejas locales (\texttt{inbox}) y atendidas por \textbf{despacho múltiple} sobre la performativa (\texttt{atender\_mensaje!(ag, ::Val\{acto\}, ...)}):
 \begin{itemize}
     \item \texttt{:propose}: el emisor propone un pacto de \texttt{:ataque\_conjunto} contra el líder si el tercer agente domina en fuerza y $T_{i,\text{tercero}} < 0.65$, o un pacto de \texttt{:no\_agresion} en caso contrario.
     \item \texttt{:agree}: el receptor evalúa exclusivamente sus propias creencias (disponibilidad de pacto, validez del objetivo, $T_{ji}$ y \texttt{ataques\_recibidos[i]}). Si acepta, registra el pacto en sus creencias y envía un \texttt{MensajeFIPA(:agree)} al \texttt{inbox} del emisor, quien al procesarlo registra su copia del pacto.
@@ -274,7 +274,7 @@ En el escenario mixto \texttt{M1} (\texttt{C+O+R}), las tasas de victoria result
 
 \subsection{Comparativa contra líneas base y ablación de comunicación (Bloque C)}
 
-La Figura~\ref{fig:lineas_base} expone dos hallazgos complementarios que ilustran con precisión la teoría de los Temas 2, 4 y 5:
+La Figura~\ref{fig:lineas_base} expone dos hallazgos:
 
 \begin{figure}[htbp]
 \centering
@@ -333,14 +333,14 @@ $-15.0$ & 0.00 & 100.0\% & 29.7\% & \textbf{38.3\%} & 32.0\% & \textbf{40.3} & 5
 
 Cuando traicionar no tiene coste ($\delta = 0.0$), el \texttt{:oportunista} registra su mayor volumen de traiciones ($0.48$/partida), pero obtiene su \textbf{peor tasa de victoria (31.7\%)} y su \textbf{menor supervivencia (28.4 turnos)}. Al incrementar la disciplina diplomática hacia $\delta = -15.0$, las traiciones descienden hasta $0.00$/partida, su supervivencia crece monotónicamente hasta \textbf{40.3 turnos} (+41.9\%) y su tasa de victoria sube hasta \textbf{38.3\%}. La razón es estructural: el \texttt{:oportunista} combina umbrales de negociación más flexibles ($0.30/0.25$) que le permiten cerrar pactos con mayor facilidad que el cooperativo o el rencoroso; cuando evita traicionar impulsivamente, capitaliza esa flexibilidad diplomática sin desencadenar el castigo reputacional ni el bloqueo permanente del rencoroso.
 
-\section{Extensión Hito 4: Agente LLM ReAct (\texttt{PromptingTools.jl})}
+\section{Hito 4: Agente LLM ReAct (\texttt{PromptingTools.jl})}
 
-\subsection{Arquitectura ReAct, herramientas y mecanismos de control (Tema 6)}
-Siguiendo el diseño de la Clase~6 de SVRAI (\texttt{clase6.jl})~\cite{svrai2026} y el patrón ReAct~\cite{yao2023}, el módulo \texttt{src/hito4/agente\_llm\_react.jl} implementa un agente deliberativo \texttt{:llm\_react} mediante \texttt{PromptingTools.jl} (\texttt{CustomOpenAISchema}, ejecutado en local sobre Ollama y parametrizable mediante URL, modelo y clave API para cualquier servidor compatible con OpenAI) sin modificar el motor de los Hitos~1--3:
+\subsection{Arquitectura ReAct, herramientas y mecanismos de control}
+El módulo \texttt{src/hito4/agente\_llm\_react.jl} implementa un agente deliberativo \texttt{:llm\_react} mediante \texttt{PromptingTools.jl} (\texttt{CustomOpenAISchema}, ejecutado en local sobre Ollama y parametrizable mediante URL, modelo y clave API para cualquier servidor compatible con OpenAI) sin modificar el motor de los Hitos~1--3:
 \begin{itemize}
     \item \textbf{Bucle ReAct manual (Fase 3):} en lugar de delegar el control en llamadas opacas, se implementa explícitamente el ciclo \texttt{Thought} $\to$ \texttt{Action} $\to$ \texttt{Observation} $\to$ \texttt{Respuesta final} con \texttt{PT.aigenerate} y un registro cerrado de tres herramientas de solo lectura: \texttt{consultar\_mapa}, \texttt{consultar\_diplomacia} y \texttt{simular\_combate} (que calcula $P_{\text{ganar}}$ y advierte si el ataque rompe un pacto activo).
     \item \textbf{Recuperación de formato FIPA con \texttt{airetry!} (Fase 2):} para proponer y responder actos \texttt{:propose}/\texttt{:agree}/\texttt{:refuse} se emplean llamadas perezosas \texttt{AIGenerate} + \texttt{run!} + \texttt{airetry!} + \texttt{last\_output} (\texttt{PromptingTools.Experimental.AgentTools}), reinyectando retroalimentación automática cuando el modelo incumple la gramática FIPA esperada.
-    \item \textbf{Punto de control y auditoría en tres niveles:} conforme a la separación \emph{el LLM pide, el código ejecuta} (Tema~6, Sec.~2.3), toda acción es validada antes de ejecutarse y se contabilizan tres niveles de fallo frente al 0\% garantizado por los BDI clásicos: (1)~\emph{sintaxis} (errores de formato y recuperaciones \texttt{airetry!}), (2)~\emph{reglas del entorno} (alucinaciones de acciones ilegales o propuestas diplomáticas inválidas interceptadas por el guardrail con fallback conservador \texttt{MANTENER}/\allowbreak\texttt{REFUSE}) y (3)~\emph{veracidad/coherencia estratégica} (ataques legalmente válidos pero suicidas con utilidad equivalente $U_{\text{BDI}} < 0$ y traiciones no planificadas).
+    \item \textbf{Punto de control y auditoría en tres niveles:} conforme a la separación \emph{el LLM pide, el código ejecuta}, toda acción es validada antes de ejecutarse y se contabilizan tres niveles de fallo frente al 0\% garantizado por los BDI clásicos: (1)~\emph{sintaxis} (errores de formato y recuperaciones \texttt{airetry!}), (2)~\emph{reglas del entorno} (alucinaciones de acciones ilegales o propuestas diplomáticas inválidas interceptadas por el guardrail con fallback conservador \texttt{MANTENER}/\allowbreak\texttt{REFUSE}) y (3)~\emph{veracidad/coherencia estratégica} (ataques legalmente válidos pero suicidas con utilidad equivalente $U_{\text{BDI}} < 0$ y traiciones no planificadas).
 \end{itemize}
 
 \subsection{Evaluación cuantitativa pareada y análisis cualitativo}
@@ -375,11 +375,11 @@ Para comparar de forma controlada el agente LLM frente a los modelos formales (\
 \label{fig:hito4}
 \end{figure}
 
-El análisis conjunto de la telemetría (371 llamadas al LLM, 91.060 tokens, \textbf{159.4 s/partida} frente a $<0.001$ s/partida del motor BDI) y de la traza cualitativa (\texttt{results/traza\_cualitativa\_hito4.txt}) confirma empíricamente las tesis centrales del Tema~6:
+El análisis conjunto de la telemetría (371 llamadas al LLM, 91.060 tokens, \textbf{159.4 s/partida} frente a $<0.001$ s/partida del motor BDI) y de la traza cualitativa (\texttt{results/traza\_cualitativa\_hito4.txt}) confirma empíricamente las tesis:
 \begin{enumerate}
     \item \textbf{Eficacia y límites de \texttt{airetry!} (Nivel 1):} en el 87.1\% de las decisiones FIPA (61/70), el modelo pequeño incumplió el formato en el primer intento, pero \texttt{airetry!} recuperó el 100\% de los casos (\texttt{fallbacks\_fipa} $= 0$), permitiendo cerrar una media de 2.05 pactos/partida con conservación exacta del protocolo.
     \item \textbf{Alucinaciones de reglas interceptadas por el guardrail (Nivel 2):} en el \textbf{39.2\%} de los turnos de acción (47/120), el LLM emitió ataques sintácticamente bien formados pero ilegales. En la traza de la semilla 7 (turnos 1 y 4), actuando como \texttt{Ag.2}, invirtió repetidamente origen y destino (\texttt{ATACAR(1, 2)}, intentando atacarse a sí mismo desde la base rival). El guardrail impidió corromper el entorno aplicando el fallback conservador \texttt{MANTENER}, lo que explica la paradoja de su alta supervivencia (6.0t) acompañada de baja tasa de victoria (10.0\%) y baja utilidad (7.84 vs.\ 22.99): la pasividad forzada acumula tropas defensivas en la base pero cede los nodos neutrales estratégicos (4--6) a los rivales BDI.
-    \item \textbf{Formato válido $\neq$ veracidad estratégica (Nivel 3):} el modelo generó razonamientos fluidos que contradecían su propia \texttt{Observation} inmediata (p.\ ej., justificar una agresión contra \texttt{Ag.1} por \emph{``confianza baja''} cuando la observación de la línea anterior indicaba \texttt{conf=0.8}), ejecutó 2 ataques legalmente válidos pero estratégicamente suicidas ($U_{\text{BDI}} < 0$, 13.3\% de sus ataques, semilla 9) y rompió 2 pactos activos (semillas 14 y 19). Ninguno de estos fallos semánticos puede ser detectado por \texttt{airetry!}, lo que respalda las arquitecturas híbridas neuro-simbólicas propuestas en SVRAI: delegar al LLM deliberación de alto nivel mientras un núcleo formal BDI/utilidad garantiza restricciones duras y coherencia cuantitativa.
+    \item \textbf{Formato válido $\neq$ veracidad estratégica (Nivel 3):} el modelo generó razonamientos fluidos que contradecían su propia \texttt{Observation} inmediata (p.\ ej., justificar una agresión contra \texttt{Ag.1} por \emph{``confianza baja''} cuando la observación de la línea anterior indicaba \texttt{conf=0.8}), ejecutó 2 ataques legalmente válidos pero estratégicamente suicidas ($U_{\text{BDI}} < 0$, 13.3\% de sus ataques, semilla 9) y rompió 2 pactos activos (semillas 14 y 19). Ninguno de estos fallos semánticos puede ser detectado por \texttt{airetry!}, lo que respalda las arquitecturas híbridas neuro-simbólicas propuestas: delegar al LLM deliberación de alto nivel mientras un núcleo formal BDI/utilidad garantiza restricciones duras y coherencia cuantitativa.
 \end{enumerate}
 
 \section{Conclusiones y Trabajo Futuro}
@@ -389,7 +389,7 @@ Los experimentos realizados sobre \emph{Micro-Risk} demuestran cómo fenómenos 
     \item \textbf{La comunicación transforma el equilibrio estratégico:} un agente racional sin protocolo de coaliciones (\texttt{:utilidad}) pierde de forma sistemática ($\approx 14\%$) frente a agentes con idéntica utilidad capaces de negociar pactos 2v1.
     \item \textbf{La arquitectura óptima depende del entorno social:} en ecosistemas hostiles sin cooperación posible (\texttt{B1}--\texttt{B3}), la agresividad reactiva domina sobre la deliberación prudente; en cambio, la memoria defensiva del \texttt{:rencoroso} corrige parcialmente esa desventaja y castiga severamente la traición en entornos diplomáticos (\texttt{M3}).
     \item \textbf{La reputación penaliza la miopía táctica:} en partidas repetidas con memoria, contener la tentación de romper acuerdos a corto plazo maximiza tanto la supervivencia como las victorias a largo plazo, reproduciendo los principios del Dilema del Prisionero Iterado.
-    \item \textbf{LLM ReAct frente a garantías formales BDI (Hito 4):} el agente basado en LLM (\texttt{PromptingTools.jl}) es capaz de usar herramientas y negociar mediante \texttt{airetry!} (87.1\% de recuperaciones exitosas), pero su rendimiento cae al 10.0\% de victorias (vs.\ 40.0\% del BDI formal), sufre un 39.2\% de alucinaciones ilegales por turno y un 13.3\% de ataques con utilidad negativa con un sobrecoste temporal $>10^5\times$. Esto valida la tesis del Tema~6: los LLMs no sustituyen a las arquitecturas simbólicas, sino que requieren capas formales de verificación y control.
+    \item \textbf{LLM ReAct frente a garantías formales BDI (Hito 4):} el agente basado en LLM (\texttt{PromptingTools.jl}) es capaz de usar herramientas y negociar mediante \texttt{airetry!} (87.1\% de recuperaciones exitosas), pero su rendimiento cae al 10.0\% de victorias (vs.\ 40.0\% del BDI formal), sufre un 39.2\% de alucinaciones ilegales por turno y un 13.3\% de ataques con utilidad negativa con un sobrecoste temporal $>10^5\times$. Esto valida la tesis de que los LLMs no sustituyen a las arquitecturas simbólicas, sino que requieren capas formales de verificación y control.
 \end{enumerate}
 
 Como \textbf{limitaciones y trabajo futuro}, el entorno actual asume observabilidad completa del tablero y pactos de duración fija ($t+2$). Dos extensiones naturales consisten en: (a) evaluar el módulo del Hito~4 sobre modelos de mayor escala con razonamiento interno (\emph{thinking}) bajo una arquitectura híbrida en la que el LLM decida la estrategia diplomática mientras el núcleo BDI ejecute la selección táctica de combates; y (b) ampliar el grafo a $N \ge 4$ agentes para analizar el reparto justo del valor de las coaliciones mediante el \emph{Valor de Shapley} visto en la Clase 5.
